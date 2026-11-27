@@ -480,6 +480,34 @@ class MultiTenantStore {
     this.scheduleSave();
     return user.preferences;
   }
+
+  // RGPD Art. 15 & 20 — Export all user data (excluding raw secret tokens)
+  exportUserData(userId) {
+    const user = this.users.get(userId);
+    if (!user) {
+      return { userId, exists: false, exportedAt: new Date().toISOString() };
+    }
+    return {
+      exportedAt: new Date().toISOString(),
+      userId,
+      createdAt: user.createdAt ? new Date(user.createdAt).toISOString() : null,
+      lastSeenAt: user.lastSeenAt ? new Date(user.lastSeenAt).toISOString() : null,
+      connectedAccounts: this.getSafeAccounts(userId),
+      lastChannels: { ...user.lastChannels },
+      preferences: structuredClone(user.preferences),
+      note: 'OAuth access/refresh tokens are encrypted at rest with AES-256-GCM and omitted from export for your security. Chat messages are held strictly in volatile RAM and never written to disk.',
+    };
+  }
+
+  // RGPD Art. 17 — Right to Erasure: permanently delete all stored user data
+  deleteUser(userId) {
+    const user = this.users.get(userId);
+    if (user?.overlayToken) {
+      this.overlayIndex.delete(user.overlayToken);
+    }
+    this.users.delete(userId);
+    this.saveNow();
+  }
 }
 
 export const store = new MultiTenantStore();

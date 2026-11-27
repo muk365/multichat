@@ -9,7 +9,7 @@ import cors from 'cors';
 import { WebSocketServer } from 'ws';
 
 import { store } from './store.js';
-import { sessionMiddleware, getUserIdFromCookieHeader } from './session.js';
+import { sessionMiddleware, getUserIdFromCookieHeader, SESSION_COOKIE_NAME } from './session.js';
 import { sessionManager } from './sessionManager.js';
 import { createAuthRouter } from './auth.js';
 
@@ -319,6 +319,34 @@ app.post('/api/overlay-token/rotate', createRateLimiter('rotate', 10, 60_000), (
   const session = sessionManager.getOrCreate(req.userId);
   session.broadcast({ type: 'overlay_token_update', data: { overlayToken: token } });
   res.json({ ok: true, overlayToken: token });
+});
+
+// RGPD Art. 15 & 20 — Data Access & Portability Export
+app.get('/api/account/export', createRateLimiter('export', 10, 60_000), (req, res) => {
+  const payload = store.exportUserData(req.userId);
+  res.setHeader('Content-Disposition', 'attachment; filename="multichat-studio-my-data.json"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(payload);
+});
+
+// RGPD Art. 17 — Right to Erasure (disconnects all streams, wipes all stored data & clears session cookie)
+app.post('/api/account/delete-all', createRateLimiter('delete', 5, 60_000), (req, res) => {
+  sessionManager.destroySession(req.userId);
+  store.deleteUser(req.userId);
+  const isHttps =
+    req.secure ||
+    req.headers['x-forwarded-proto'] === 'https' ||
+    (process.env.APP_URL || '').startsWith('https://');
+  const clearCookie = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+    ...(isHttps ? ['Secure'] : []),
+  ].join('; ');
+  res.setHeader('Set-Cookie', clearCookie);
+  res.json({ ok: true, message: 'All your stored session data, tokens, and preferences have been permanently deleted.' });
 });
 
 app.post('/api/pin', (req, res) => {

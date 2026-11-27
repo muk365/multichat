@@ -312,8 +312,8 @@ export function createAuthRouter({ onAccountConnected }) {
     }
     const redirectUri = `${appUrl}/auth/youtube/callback`;
     const state = createState('youtube', req.userId, { redirectUri, clientUrl });
+    // youtube.force-ssl covers reading channels/liveBroadcasts/liveChat + posting & moderating (single sensitive scope for easier Google OAuth verification)
     const scopes = [
-      'https://www.googleapis.com/auth/youtube',
       'https://www.googleapis.com/auth/youtube.force-ssl',
       'https://www.googleapis.com/auth/userinfo.profile',
     ].join(' ');

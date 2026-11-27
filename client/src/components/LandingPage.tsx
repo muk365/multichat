@@ -22,9 +22,11 @@ import {
 } from 'lucide-react';
 import type { Platform } from '../types';
 import { PlatformIcon } from './PlatformIcons';
+import { SiteFooter, type LegalTab } from './LegalPages';
 
 interface Props {
   onLaunchStudio: (withDemo?: boolean) => void;
+  onNavigateLegal: (tab: LegalTab) => void;
 }
 
 interface PreviewMsg {
@@ -193,7 +195,7 @@ const FAQS = [
   },
 ];
 
-export function LandingPage({ onLaunchStudio }: Props) {
+export function LandingPage({ onLaunchStudio, onNavigateLegal }: Props) {
   const [heroTheme, setHeroTheme] = useState<keyof typeof HERO_THEMES>('obsidian');
   const [heroSplit, setHeroSplit] = useState(false);
   const [visibleFeed, setVisibleFeed] = useState<PreviewMsg[]>(DEMO_STREAM.slice(0, 4));
@@ -798,24 +800,12 @@ export function LandingPage({ onLaunchStudio }: Props) {
       </main>
 
       {/* ======================== FOOTER ======================== */}
-      <footer
-        role="contentinfo"
-        className="relative z-10 border-t border-white/[0.07] bg-black/40 py-8"
-      >
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-5 text-xs text-zinc-500 sm:flex-row lg:px-8">
-          <div className="flex items-center gap-2 text-zinc-300">
-            <Radio size={14} className="text-violet-400" />
-            <strong className="font-display text-white">MultiChat Studio</strong>
-            <span>— Local-First Multistream Chat Engine</span>
-          </div>
-          <div className="flex items-center gap-4">
-            <PlatformIcon platform="twitch" size={14} />
-            <PlatformIcon platform="youtube" size={14} />
-            <PlatformIcon platform="kick" size={14} />
-            <PlatformIcon platform="tiktok" size={14} />
-          </div>
-        </div>
-      </footer>
+      <SiteFooter
+        onNavigate={(dest) => {
+          if (dest === 'studio') onLaunchStudio(false);
+          else if (dest !== 'landing') onNavigateLegal(dest);
+        }}
+      />
     </div>
   );
 }

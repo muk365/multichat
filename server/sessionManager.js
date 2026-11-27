@@ -280,6 +280,14 @@ class SessionManager {
     return this.sessions.get(userId) || null;
   }
 
+  destroySession(userId) {
+    const session = this.sessions.get(userId);
+    if (session) {
+      session.destroy();
+      this.sessions.delete(userId);
+    }
+  }
+
   broadcastAllCredentials(summary) {
     for (const session of this.sessions.values()) {
       session.broadcast({ type: 'credentials_update', data: summary });

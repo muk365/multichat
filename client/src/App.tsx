@@ -30,7 +30,24 @@ import { ActivityFeed } from './components/ActivityFeed';
 import { ConnectionsModal } from './components/ConnectionsModal';
 import { CustomizeDrawer } from './components/CustomizeDrawer';
 import { LandingPage } from './components/LandingPage';
+import {
+  LegalPages,
+  DiscordIcon,
+  DISCORD_URL,
+  OWNER_NAME,
+  type LegalTab,
+} from './components/LegalPages';
 import { playAlertSound } from './utils/sounds';
+
+type AppView = 'landing' | 'studio' | LegalTab;
+
+function pathToView(pathname: string): AppView {
+  if (pathname.startsWith('/studio')) return 'studio';
+  if (pathname.startsWith('/privacy')) return 'privacy';
+  if (pathname.startsWith('/terms')) return 'terms';
+  if (pathname.startsWith('/legal')) return 'legal';
+  return 'landing';
+}
 
 interface Toast {
   id: number;
@@ -44,9 +61,9 @@ export function App() {
     []
   );
 
-  const [view, setView] = useState<'landing' | 'studio'>(() => {
+  const [view, setView] = useState<AppView>(() => {
     if (new URLSearchParams(window.location.search).get('overlay') === '1') return 'studio';
-    return window.location.pathname.startsWith('/studio') ? 'studio' : 'landing';
+    return pathToView(window.location.pathname);
   });
 
   useEffect(() => {
@@ -54,15 +71,22 @@ export function App() {
       if (new URLSearchParams(window.location.search).get('overlay') === '1') {
         setView('studio');
       } else {
-        setView(window.location.pathname.startsWith('/studio') ? 'studio' : 'landing');
+        setView(pathToView(window.location.pathname));
       }
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const navigateTo = useCallback((next: 'landing' | 'studio') => {
-    const nextPath = next === 'studio' ? '/studio' : '/';
+  const navigateTo = useCallback((next: AppView) => {
+    const pathMap: Record<AppView, string> = {
+      landing: '/',
+      studio: '/studio',
+      privacy: '/privacy',
+      terms: '/terms',
+      legal: '/legal',
+    };
+    const nextPath = pathMap[next];
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
@@ -475,9 +499,18 @@ export function App() {
     [navigateTo, snapshot?.simulatorRunning]
   );
 
-  // ======================== LANDING PAGE ROUTE (/) ========================
+  // ======================== LANDING & LEGAL ROUTES ========================
   if (!isOverlay && view === 'landing') {
-    return <LandingPage onLaunchStudio={handleLaunchFromLanding} />;
+    return (
+      <LandingPage
+        onLaunchStudio={handleLaunchFromLanding}
+        onNavigateLegal={(tab) => navigateTo(tab)}
+      />
+    );
+  }
+
+  if (!isOverlay && (view === 'privacy' || view === 'terms' || view === 'legal')) {
+    return <LegalPages tab={view} onNavigate={(dest) => navigateTo(dest)} />;
   }
 
   if (!snapshot) {
@@ -822,6 +855,52 @@ export function App() {
           </div>
         )}
       </main>
+
+      {/* ======================== STUDIO MICRO-FOOTER (COPYRIGHT, DISCORD & RGPD) ======================== */}
+      <footer
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-1 text-[11px] text-zinc-500"
+        style={{
+          backgroundColor: 'var(--mc-surface)',
+          borderColor: 'var(--mc-border)',
+        }}
+      >
+        <span>
+          © {new Date().getFullYear()} <strong className="text-zinc-300">{OWNER_NAME}</strong> —
+          MultiChat Studio
+        </span>
+        <div className="flex items-center gap-3">
+          <a
+            href={DISCORD_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-semibold text-[#9aa5ff] transition hover:text-white"
+          >
+            <DiscordIcon size={12} />
+            <span>Discord ({OWNER_NAME})</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => navigateTo('privacy')}
+            className="transition hover:text-zinc-200 cursor-pointer"
+          >
+            Privacy (RGPD)
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateTo('terms')}
+            className="transition hover:text-zinc-200 cursor-pointer"
+          >
+            Terms
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateTo('legal')}
+            className="transition hover:text-zinc-200 cursor-pointer"
+          >
+            Mentions Légales
+          </button>
+        </div>
+      </footer>
 
       {/* ======================== MODALS & DRAWERS ======================== */}
       <ConnectionsModal
