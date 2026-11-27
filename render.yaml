@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: multichat-studio
+    runtime: node
+    plan: free
+    buildCommand: npm run install:all && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PUBLIC_MODE
+        value: "true"
+      - key: HOST
+        value: 0.0.0.0
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      # Set APP_URL in Render Dashboard once your URL is created, e.g.:
+      # https://multichat-studio.onrender.com
+      - key: APP_URL
+        sync: false
+      - key: TWITCH_CLIENT_ID
+        sync: false
+      - key: TWITCH_CLIENT_SECRET
+        sync: false
+      - key: YOUTUBE_CLIENT_ID
+        sync: false
+      - key: YOUTUBE_CLIENT_SECRET
+        sync: false
+      - key: KICK_CLIENT_ID
+        sync: false
+      - key: KICK_CLIENT_SECRET
+        sync: false
+      # Optional free EulerStream key (recommended on cloud IPs for TikTok LIVE)
+      - key: TIKTOK_SIGN_API_KEY
+        sync: false

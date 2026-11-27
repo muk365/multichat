@@ -1,0 +1,879 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Layers,
+  Columns2,
+  LayoutGrid,
+  SlidersHorizontal,
+  PlugZap,
+  Sparkles,
+  Search,
+  Trash2,
+  Zap,
+  X,
+  CheckCircle2,
+  AlertTriangle,
+  Radio,
+  Home,
+} from 'lucide-react';
+import type {
+  AppSnapshot,
+  ChatMessage,
+  LayoutMode,
+  Platform,
+  Preferences,
+} from './types';
+import { PLATFORMS, PLATFORM_META, THEMES } from './types';
+import { PlatformIcon } from './components/PlatformIcons';
+import { ChatFeed } from './components/ChatFeed';
+import { Composer } from './components/Composer';
+import { ActivityFeed } from './components/ActivityFeed';
+import { ConnectionsModal } from './components/ConnectionsModal';
+import { CustomizeDrawer } from './components/CustomizeDrawer';
+import { LandingPage } from './components/LandingPage';
+import { playAlertSound } from './utils/sounds';
+
+interface Toast {
+  id: number;
+  kind: 'success' | 'error' | 'info';
+  text: string;
+}
+
+export function App() {
+  const isOverlay = useMemo(
+    () => new URLSearchParams(window.location.search).get('overlay') === '1',
+    []
+  );
+
+  const [view, setView] = useState<'landing' | 'studio'>(() => {
+    if (new URLSearchParams(window.location.search).get('overlay') === '1') return 'studio';
+    return window.location.pathname.startsWith('/studio') ? 'studio' : 'landing';
+  });
+
+  useEffect(() => {
+    const onPop = () => {
+      if (new URLSearchParams(window.location.search).get('overlay') === '1') {
+        setView('studio');
+      } else {
+        setView(window.location.pathname.startsWith('/studio') ? 'studio' : 'landing');
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const navigateTo = useCallback((next: 'landing' | 'studio') => {
+    const nextPath = next === 'studio' ? '/studio' : '/';
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+    setView(next);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [connectionsOpen, setConnectionsOpen] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [highlightsOnly, setHighlightsOnly] = useState(false);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+
+  const prefsRef = useRef<Preferences | null>(null);
+  if (snapshot?.preferences) prefsRef.current = snapshot.preferences;
+
+  const pushToast = useCallback((kind: Toast['kind'], text: string) => {
+    const id = Date.now() + Math.random();
+    setToasts((prev) => [...prev.slice(-3), { id, kind, text }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3800);
+  }, []);
+
+  // Apply CSS custom properties whenever theme changes
+  useEffect(() => {
+    if (!snapshot?.preferences) return;
+    const t = THEMES[snapshot.preferences.theme] || THEMES.obsidian;
+    const root = document.documentElement;
+    root.style.setProperty('--mc-bg', isOverlay ? 'transparent' : t.bg);
+    root.style.setProperty('--mc-surface', t.surface);
+    root.style.setProperty('--mc-surface-alt', t.surfaceAlt);
+    root.style.setProperty('--mc-border', t.border);
+    root.style.setProperty('--mc-text', t.text);
+    root.style.setProperty('--mc-muted', t.muted);
+    if (isOverlay) {
+      document.body.style.background = 'transparent';
+    } else {
+      document.body.style.background = t.bg;
+    }
+  }, [snapshot?.preferences?.theme, isOverlay]);
+
+  // Play Web Audio chimes on incoming highlighted events
+  const maybePlaySound = useCallback((msg: ChatMessage) => {
+    const prefs = prefsRef.current;
+    if (!prefs || !prefs.sounds.enabled || isOverlay) return;
+    if (msg.isSelf) return;
+
+    const vol = prefs.sounds.volume;
+    if ((msg.eventType === 'watch_streak' || msg.highlights.watchStreak) && prefs.sounds.onWatchStreak) {
+      playAlertSound('watch_streak', vol);
+    } else if (msg.highlights.monetized && prefs.sounds.onMonetized) {
+      playAlertSound('monetized', vol);
+    } else if (msg.highlights.firstMessage && prefs.sounds.onFirstMessage) {
+      playAlertSound('first_message', vol);
+    } else if (prefs.sounds.onMention && prefs.keywords.length > 0) {
+      const lower = msg.text.toLowerCase();
+      if (prefs.keywords.some((kw) => kw && lower.includes(kw.toLowerCase()))) {
+        playAlertSound('mention', vol);
+      }
+    }
+  }, [isOverlay]);
+
+  // Listen for OAuth popup completion messages (strictly verified origin)
+  useEffect(() => {
+    const allowedOrigins = new Set([
+      window.location.origin,
+      'http://localhost:3001',
+      'http://127.0.0.1:3001',
+    ]);
+    const handler = (ev: MessageEvent) => {
+      if (!allowedOrigins.has(ev.origin)) return;
+      if (ev.data?.type === 'MULTICHAT_OAUTH') {
+        pushToast(
+          ev.data.ok ? 'success' : 'error',
+          ev.data.message || `${ev.data.platform} authentication ${ev.data.ok ? 'succeeded' : 'failed'}`
+        );
+      }
+    };
+    window.addEventListener('message', handler);
+    return () => window.removeEventListener('message', handler);
+  }, [pushToast]);
+
+  const overlayTokenParam = useMemo(
+    () => new URLSearchParams(window.location.search).get('token') || '',
+    []
+  );
+
+  // Real-time WebSocket connection with session cookie bootstrap, rAF batching & automatic reconnect
+  useEffect(() => {
+    let ws: WebSocket | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout>;
+    let flushFrame: number | null = null;
+    let pendingMessages: ChatMessage[] = [];
+    let disposed = false;
+
+    const flushPendingMessages = () => {
+      flushFrame = null;
+      if (pendingMessages.length === 0) return;
+      const batch = pendingMessages;
+      pendingMessages = [];
+      setSnapshot((prev) => {
+        if (!prev) return prev;
+        const next = prev.messages.concat(batch);
+        if (next.length > 350) next.splice(0, next.length - 350);
+        return { ...prev, messages: next };
+      });
+    };
+
+    const connectWs = async () => {
+      // Ensure the browser has its HttpOnly session cookie (mc_sid) before opening /ws
+      if (!isOverlay) {
+        try {
+          const bootResp = await fetch('/api/bootstrap', { credentials: 'include' });
+          if (bootResp.ok) {
+            const bootData = await bootResp.json();
+            if (!disposed) setSnapshot(bootData);
+          }
+        } catch {}
+      }
+
+      if (disposed) return;
+
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const qs =
+        isOverlay && overlayTokenParam
+          ? `?overlayToken=${encodeURIComponent(overlayTokenParam)}`
+          : '';
+      const wsUrl = `${proto}//${window.location.host}/ws${qs}`;
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => setWsConnected(true);
+
+      ws.onmessage = (event) => {
+        try {
+          const packet = JSON.parse(event.data);
+          if (packet.type === 'snapshot') {
+            pendingMessages = [];
+            setSnapshot(packet.data);
+          } else if (packet.type === 'message') {
+            const msg: ChatMessage = packet.data;
+            maybePlaySound(msg);
+            pendingMessages.push(msg);
+            if (flushFrame === null) {
+              flushFrame = requestAnimationFrame(flushPendingMessages);
+            }
+          } else if (packet.type === 'delete') {
+            const { platform, messageId, username } = packet.data;
+            setSnapshot((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                messages: prev.messages.map((m) => {
+                  if (m.platform !== platform) return m;
+                  if (messageId && m.id === messageId) return { ...m, deleted: true };
+                  if (username && m.author.username.toLowerCase() === username.toLowerCase()) {
+                    return { ...m, deleted: true };
+                  }
+                  return m;
+                }),
+              };
+            });
+          } else if (packet.type === 'platform_status') {
+            const st = packet.data;
+            setSnapshot((prev) =>
+              prev ? { ...prev, platforms: { ...prev.platforms, [st.platform]: st } } : prev
+            );
+          } else if (packet.type === 'accounts_update') {
+            setSnapshot((prev) => (prev ? { ...prev, accounts: packet.data } : prev));
+          } else if (packet.type === 'credentials_update') {
+            setSnapshot((prev) => (prev ? { ...prev, credentials: packet.data } : prev));
+          } else if (packet.type === 'preferences_update') {
+            setSnapshot((prev) => (prev ? { ...prev, preferences: packet.data } : prev));
+          } else if (packet.type === 'overlay_token_update') {
+            setSnapshot((prev) =>
+              prev ? { ...prev, overlayToken: packet.data.overlayToken } : prev
+            );
+          } else if (packet.type === 'pin_update') {
+            setSnapshot((prev) => (prev ? { ...prev, pinnedMessage: packet.data } : prev));
+          } else if (packet.type === 'simulator_status') {
+            setSnapshot((prev) =>
+              prev ? { ...prev, simulatorRunning: packet.data.running } : prev
+            );
+          } else if (packet.type === 'clear') {
+            setSnapshot((prev) =>
+              prev ? { ...prev, messages: [], pinnedMessage: null } : prev
+            );
+          }
+        } catch {}
+      };
+
+      ws.onclose = () => {
+        setWsConnected(false);
+        if (!disposed) {
+          reconnectTimer = setTimeout(connectWs, 2500);
+        }
+      };
+    };
+
+    connectWs();
+    return () => {
+      disposed = true;
+      clearTimeout(reconnectTimer);
+      if (flushFrame !== null) cancelAnimationFrame(flushFrame);
+      ws?.close();
+    };
+  }, [maybePlaySound, isOverlay, overlayTokenParam]);
+
+  // API helpers
+  const updatePreferences = useCallback(async (patch: Partial<Preferences>) => {
+    setSnapshot((prev) =>
+      prev ? { ...prev, preferences: { ...prev.preferences, ...patch } } : prev
+    );
+    await fetch('/api/preferences', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+  }, []);
+
+  const resetPreferences = useCallback(async () => {
+    await fetch('/api/preferences/reset', { method: 'POST' });
+    pushToast('info', 'Chat customization reset to defaults.');
+  }, [pushToast]);
+
+  const connectChannel = useCallback(
+    async (platform: Platform, channel: string) => {
+      const resp = await fetch(`/api/connect/${platform}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channel }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) pushToast('error', data.error || `Failed to connect ${platform}`);
+      else pushToast('success', `Connecting to ${PLATFORM_META[platform].name}...`);
+    },
+    [pushToast]
+  );
+
+  const disconnectChannel = useCallback(
+    async (platform: Platform) => {
+      await fetch(`/api/disconnect/${platform}`, { method: 'POST' });
+      pushToast('info', `Disconnected from ${PLATFORM_META[platform].name}.`);
+    },
+    [pushToast]
+  );
+
+  const saveCredentials = useCallback(
+    async (platform: Platform, payload: Record<string, string>) => {
+      const resp = await fetch(`/api/credentials/${platform}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (resp.ok) pushToast('success', `${PLATFORM_META[platform].name} API credentials saved!`);
+    },
+    [pushToast]
+  );
+
+  const logoutPlatform = useCallback(
+    async (platform: Platform) => {
+      await fetch(`/api/accounts/${platform}/logout`, { method: 'POST' });
+      pushToast('info', `Signed out of ${PLATFORM_META[platform].name}.`);
+    },
+    [pushToast]
+  );
+
+  const toggleSimulator = useCallback(async () => {
+    const resp = await fetch('/api/simulator/toggle', { method: 'POST' });
+    const data = await resp.json();
+    pushToast(
+      'info',
+      data.running ? 'Live Demo Mode started — testing all 4 platforms!' : 'Live Demo Mode paused.'
+    );
+  }, [pushToast]);
+
+  const triggerSimEvent = useCallback(async (kind: string) => {
+    await fetch('/api/simulator/trigger', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind }),
+    });
+  }, []);
+
+  const handleSend = useCallback(
+    async (targets: Platform[], text: string) => {
+      const resp = await fetch('/api/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platforms: targets,
+          text,
+          replyTo: replyTo
+            ? {
+                id: replyTo.id,
+                platform: replyTo.platform,
+                displayName: replyTo.author.displayName,
+                text: replyTo.text,
+              }
+            : undefined,
+        }),
+      });
+      const data = await resp.json();
+      setReplyTo(null);
+
+      const entries = Object.entries(data.results || {}) as Array<
+        [Platform, { ok: boolean; error?: string }]
+      >;
+      const succeeded = entries.filter(([, r]) => r.ok);
+      const failed = entries.filter(([, r]) => !r.ok);
+      // Avoid noisy TikTok-only toast when broadcasting to All and other platforms succeeded
+      const importantFailures =
+        succeeded.length > 0 ? failed.filter(([p]) => p !== 'tiktok') : failed;
+      if (importantFailures.length > 0) {
+        const [p, errObj] = importantFailures[0];
+        pushToast('error', `${PLATFORM_META[p].name}: ${errObj.error || 'Could not send'}`);
+      }
+    },
+    [replyTo, pushToast]
+  );
+
+  const handlePin = useCallback(async (message: ChatMessage | null) => {
+    await fetch('/api/pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message }),
+    });
+  }, []);
+
+  const handleModerate = useCallback(
+    async (msg: ChatMessage, action: 'delete' | 'timeout' | 'ban') => {
+      const resp = await fetch('/api/moderate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platform: msg.platform,
+          action,
+          messageId: msg.id,
+          userId: msg.author.id,
+          username: msg.author.username,
+          duration: 600,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        pushToast('error', data.error || 'Moderation failed');
+      } else {
+        pushToast('success', `${action.toUpperCase()} applied on ${msg.author.displayName}`);
+      }
+    },
+    [pushToast]
+  );
+
+  const clearMessages = useCallback(async () => {
+    await fetch('/api/messages/clear', { method: 'POST' });
+  }, []);
+
+  const rotateOverlayToken = useCallback(async () => {
+    const resp = await fetch('/api/overlay-token/rotate', { method: 'POST' });
+    if (resp.ok) {
+      pushToast('success', 'New private OBS Overlay URL generated! Update your OBS Browser Source.');
+    }
+  }, [pushToast]);
+
+  // Filter messages according to search, platform visibility, joins/likes toggle, and highlights filter
+  const filteredMessages = useMemo(() => {
+    if (!snapshot) return [];
+    const prefs = snapshot.preferences;
+    const q = searchQuery.trim().toLowerCase();
+
+    return snapshot.messages.filter((m) => {
+      if (!prefs.visiblePlatforms[m.platform]) return false;
+      if (!prefs.showJoinsAndLikes && (m.eventType === 'join' || m.eventType === 'like')) {
+        return false;
+      }
+      if (highlightsOnly) {
+        const isSpecial =
+          m.highlights.firstMessage ||
+          m.highlights.watchStreak ||
+          m.highlights.highlighted ||
+          m.highlights.monetized ||
+          m.eventType !== 'chat';
+        if (!isSpecial) return false;
+      }
+      if (q) {
+        const match =
+          m.text.toLowerCase().includes(q) ||
+          m.author.displayName.toLowerCase().includes(q) ||
+          m.author.username.toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [snapshot, searchQuery, highlightsOnly]);
+
+  const handleLaunchFromLanding = useCallback(
+    async (withDemo = false) => {
+      navigateTo('studio');
+      if (withDemo && !snapshot?.simulatorRunning) {
+        await fetch('/api/simulator/toggle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ running: true }),
+        }).catch(() => {});
+      }
+    },
+    [navigateTo, snapshot?.simulatorRunning]
+  );
+
+  // ======================== LANDING PAGE ROUTE (/) ========================
+  if (!isOverlay && view === 'landing') {
+    return <LandingPage onLaunchStudio={handleLaunchFromLanding} />;
+  }
+
+  if (!snapshot) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-[#09090d] text-zinc-300">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-10 w-10 animate-spin rounded-full border-2 border-violet-500 border-t-transparent" />
+          <p className="text-sm font-medium text-zinc-400">Connecting to MultiChat Studio...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const { preferences, platforms, accounts, credentials, lastChannels, pinnedMessage, simulatorRunning } =
+    snapshot;
+
+  // ======================== OBS BROWSER SOURCE OVERLAY MODE ========================
+  if (isOverlay) {
+    return (
+      <div className="flex h-screen w-full flex-col justify-end overflow-hidden p-3">
+        <ChatFeed
+          messages={filteredMessages.slice(-preferences.overlay.maxMessages)}
+          preferences={preferences}
+          isOverlay
+        />
+      </div>
+    );
+  }
+
+  const activeSplitPlatforms = PLATFORMS.filter((p) => preferences.visiblePlatforms[p]);
+
+  return (
+    <div
+      className="flex h-screen flex-col overflow-hidden"
+      style={{
+        backgroundColor: 'var(--mc-bg)',
+        color: 'var(--mc-text)',
+      }}
+    >
+      {/* ======================== TOP STUDIO COMMAND BAR ======================== */}
+      <header
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
+        style={{
+          backgroundColor: 'var(--mc-surface)',
+          borderColor: 'var(--mc-border)',
+        }}
+      >
+        {/* Brand + Platform Status Pills */}
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigateTo('landing')}
+              title="Back to Landing Page"
+              className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 shadow-lg shadow-violet-600/30 transition hover:scale-105 cursor-pointer"
+            >
+              <Radio size={17} className="text-white" />
+            </button>
+            <div className="leading-tight">
+              <div className="flex items-center gap-1.5 text-sm font-extrabold tracking-tight text-white">
+                MultiChat Studio
+                <span
+                  className={`h-2 w-2 rounded-full ${wsConnected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`}
+                  title={wsConnected ? 'Real-time WebSocket Connected' : 'Reconnecting...'}
+                />
+              </div>
+              <div className="flex items-center gap-1.5 text-[10px] font-medium text-zinc-400">
+                <span>Twitch • YouTube • Kick • TikTok</span>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('landing')}
+                  className="inline-flex items-center gap-0.5 text-violet-400 hover:text-violet-300 cursor-pointer"
+                >
+                  <Home size={9} /> Home
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="hidden h-6 w-px bg-white/10 lg:block" />
+
+          {/* Interactive Platform Visibility & Status Pills */}
+          <div className="hidden items-center gap-1.5 md:flex">
+            {PLATFORMS.map((p) => {
+              const st = platforms[p];
+              const meta = PLATFORM_META[p];
+              const visible = preferences.visiblePlatforms[p];
+              const isLive = st?.status === 'connected';
+
+              return (
+                <button
+                  key={p}
+                  onClick={() =>
+                    updatePreferences({
+                      visiblePlatforms: {
+                        ...preferences.visiblePlatforms,
+                        [p]: !visible,
+                      },
+                    })
+                  }
+                  onDoubleClick={() => setConnectionsOpen(true)}
+                  title={`Click to ${visible ? 'hide' : 'show'} ${meta.name} • Double-click to configure`}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    visible ? 'text-white' : 'border-white/5 bg-white/[0.02] text-zinc-500 opacity-50'
+                  }`}
+                  style={
+                    visible
+                      ? {
+                          backgroundColor: isLive ? meta.softBg : 'rgba(255,255,255,0.04)',
+                          borderColor: isLive ? meta.border : 'var(--mc-border)',
+                        }
+                      : undefined
+                  }
+                >
+                  <PlatformIcon platform={p} size={14} />
+                  <span>{st?.channel || meta.name}</span>
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      isLive
+                        ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]'
+                        : st?.status === 'connecting'
+                        ? 'bg-amber-400 animate-pulse'
+                        : 'bg-zinc-600'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Center Layout Switcher */}
+        <div
+          className="flex items-center gap-1 rounded-xl border p-1"
+          style={{
+            backgroundColor: 'var(--mc-bg)',
+            borderColor: 'var(--mc-border)',
+          }}
+        >
+          {(
+            [
+              ['unified', 'Unified', Layers],
+              ['split', 'Split', Columns2],
+              ['grid', '2×2 Grid', LayoutGrid],
+            ] as Array<[LayoutMode, string, typeof Layers]>
+          ).map(([mode, label, Icon]) => (
+            <button
+              key={mode}
+              onClick={() => updatePreferences({ layout: mode })}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                preferences.layout === mode
+                  ? 'bg-violet-600 text-white shadow'
+                  : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-200'
+              }`}
+            >
+              <Icon size={13} />
+              <span className="hidden sm:inline">{label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Right Action Controls */}
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={toggleSimulator}
+            title="Toggle simulated multi-platform chat to preview Watch Streaks, First-Time Chatters, Super Chats & Gifts"
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+              simulatorRunning
+                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300 shadow-sm shadow-emerald-500/20'
+                : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
+            }`}
+          >
+            <Sparkles size={13} />
+            <span>{simulatorRunning ? 'Demo Live' : 'Live Demo'}</span>
+          </button>
+
+          <button
+            onClick={() =>
+              updatePreferences({ showActivityFeed: !preferences.showActivityFeed })
+            }
+            title="Toggle Highlights & Alerts Dock"
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              preferences.showActivityFeed
+                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                : 'border-white/10 bg-white/5 text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Zap size={13} />
+            <span className="hidden xl:inline">Alerts</span>
+          </button>
+
+          <button
+            onClick={() => setConnectionsOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-bold text-white shadow-md shadow-violet-600/25 transition hover:bg-violet-500 cursor-pointer"
+          >
+            <PlugZap size={13} />
+            <span>Connect</span>
+          </button>
+
+          <button
+            onClick={() => setCustomizeOpen(true)}
+            title="Customize Chat Appearance, Highlights, Sounds & OBS Overlay"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 transition hover:bg-white/10 cursor-pointer"
+          >
+            <SlidersHorizontal size={13} />
+            <span className="hidden lg:inline">Customize</span>
+          </button>
+        </div>
+      </header>
+
+      {/* ======================== SEARCH & FILTER SUB-BAR ======================== */}
+      <div
+        className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-1.5"
+        style={{
+          backgroundColor: 'var(--mc-surface-alt)',
+          borderColor: 'var(--mc-border)',
+        }}
+      >
+        <div className="flex flex-1 items-center gap-2">
+          <div className="relative flex max-w-xs flex-1 items-center">
+            <Search size={13} className="pointer-events-none absolute left-2.5 text-zinc-500" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search messages or usernames..."
+              className="h-7 w-full rounded-lg border border-white/10 bg-black/25 pl-8 pr-7 text-xs text-white placeholder-zinc-500 outline-none focus:border-violet-500/60"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+
+          <button
+            onClick={() => setHighlightsOnly((v) => !v)}
+            className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition cursor-pointer ${
+              highlightsOnly
+                ? 'border-amber-500/50 bg-amber-500/20 text-amber-300'
+                : 'border-white/10 bg-white/5 text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Sparkles size={11} />
+            Highlights Only
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+          <span className="hidden sm:inline font-mono">
+            {filteredMessages.length} msg{filteredMessages.length === 1 ? '' : 's'}
+          </span>
+          <button
+            onClick={clearMessages}
+            title="Clear local chat display"
+            className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-zinc-400 hover:bg-white/5 hover:text-red-300 cursor-pointer"
+          >
+            <Trash2 size={12} />
+            <span className="hidden sm:inline">Clear</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ======================== MAIN WORKSPACE ======================== */}
+      <main className="flex min-h-0 flex-1 gap-3 p-3">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          {/* Chat Area: Unified vs Split Columns vs 2x2 Grid */}
+          <div className="min-h-0 flex-1">
+            {preferences.layout === 'unified' ? (
+              <ChatFeed
+                messages={filteredMessages}
+                pinnedMessage={pinnedMessage}
+                preferences={preferences}
+                onReply={setReplyTo}
+                onPin={handlePin}
+                onModerate={handleModerate}
+                onOpenConnect={() => setConnectionsOpen(true)}
+              />
+            ) : (
+              <div
+                className={`grid h-full min-h-0 gap-3 ${
+                  preferences.layout === 'grid'
+                    ? 'grid-cols-1 md:grid-cols-2 grid-rows-2'
+                    : activeSplitPlatforms.length <= 1
+                    ? 'grid-cols-1'
+                    : activeSplitPlatforms.length === 2
+                    ? 'grid-cols-1 md:grid-cols-2'
+                    : activeSplitPlatforms.length === 3
+                    ? 'grid-cols-1 md:grid-cols-3'
+                    : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4'
+                }`}
+              >
+                {(activeSplitPlatforms.length ? activeSplitPlatforms : PLATFORMS).map((p) => (
+                  <ChatFeed
+                    key={p}
+                    platform={p}
+                    platformStatus={platforms[p]}
+                    messages={filteredMessages.filter((m) => m.platform === p)}
+                    pinnedMessage={pinnedMessage}
+                    preferences={preferences}
+                    onReply={setReplyTo}
+                    onPin={handlePin}
+                    onModerate={handleModerate}
+                    onOpenConnect={() => setConnectionsOpen(true)}
+                    onToggleNativeTwitch={
+                      p === 'twitch'
+                        ? () =>
+                            updatePreferences({
+                              useNativeTwitchEmbedInSplit: !preferences.useNativeTwitchEmbedInSplit,
+                            })
+                        : undefined
+                    }
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Multi-Platform Message Composer */}
+          <Composer
+            platforms={platforms}
+            simulatorRunning={simulatorRunning}
+            replyTo={replyTo}
+            onCancelReply={() => setReplyTo(null)}
+            onSend={handleSend}
+            onOpenConnect={() => setConnectionsOpen(true)}
+          />
+        </div>
+
+        {/* Optional Highlights & Events Activity Dock */}
+        {preferences.showActivityFeed && (
+          <div className="hidden lg:block">
+            <ActivityFeed
+              messages={snapshot.messages}
+              simulatorRunning={simulatorRunning}
+              onTriggerSim={triggerSimEvent}
+              onPin={(m) => handlePin(m)}
+            />
+          </div>
+        )}
+      </main>
+
+      {/* ======================== MODALS & DRAWERS ======================== */}
+      <ConnectionsModal
+        open={connectionsOpen}
+        onClose={() => setConnectionsOpen(false)}
+        publicMode={Boolean(snapshot.publicMode)}
+        platforms={platforms}
+        accounts={accounts}
+        credentials={credentials}
+        lastChannels={lastChannels}
+        onConnectChannel={connectChannel}
+        onDisconnectChannel={disconnectChannel}
+        onSaveCredentials={saveCredentials}
+        onLogout={logoutPlatform}
+      />
+
+      <CustomizeDrawer
+        open={customizeOpen}
+        onClose={() => setCustomizeOpen(false)}
+        preferences={preferences}
+        overlayToken={snapshot.overlayToken || ''}
+        onUpdate={updatePreferences}
+        onReset={resetPreferences}
+        onRotateOverlayToken={rotateOverlayToken}
+      />
+
+      {/* ======================== TOAST NOTIFICATIONS ======================== */}
+      {toasts.length > 0 && (
+        <div className="pointer-events-none fixed bottom-20 right-5 z-50 flex flex-col gap-2">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className={`pointer-events-auto flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold shadow-2xl backdrop-blur-md ${
+                t.kind === 'error'
+                  ? 'border-red-500/40 bg-red-950/90 text-red-200'
+                  : t.kind === 'success'
+                  ? 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200'
+                  : 'border-violet-500/40 bg-zinc-900/95 text-zinc-100'
+              }`}
+            >
+              {t.kind === 'error' ? (
+                <AlertTriangle size={14} className="shrink-0 text-red-400" />
+              ) : (
+                <CheckCircle2 size={14} className="shrink-0 text-emerald-400" />
+              )}
+              <span>{t.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

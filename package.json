@@ -1,0 +1,24 @@
+{
+  "name": "multichat-studio",
+  "version": "1.0.0",
+  "description": "Unified real-time multi-platform streamer chat studio for Twitch, YouTube, Kick, and TikTok",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c magenta,cyan \"node --watch server/index.js\" \"npm --prefix client run dev\"",
+    "server": "node server/index.js",
+    "client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "start": "node server/index.js",
+    "install:all": "npm install && npm --prefix client install"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "tiktok-live-connector": "^2.1.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

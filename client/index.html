@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en" class="dark scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Primary SEO Meta Tags -->
+    <title>MultiChat Studio — Unified Stream Chat for Twitch, YouTube, Kick &amp; TikTok</title>
+    <meta
+      name="title"
+      content="MultiChat Studio — Unified Stream Chat for Twitch, YouTube, Kick &amp; TikTok"
+    />
+    <meta
+      name="description"
+      content="Unite Twitch, YouTube Live, Kick, and TikTok LIVE chats into one fluid, customizable streamer dashboard. Native Twitch Watch Streaks, First-Time Chatters, 7TV/BTTV/FFZ emotes, multi-platform sending, moderation &amp; OBS overlay."
+    />
+    <meta
+      name="keywords"
+      content="multichat, multistream chat, twitch chat, youtube live chat, kick chat, tiktok live chat, streamer tools, obs chat overlay, twitch watch streak, first time chatter, 7tv emotes, unified stream chat"
+    />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#09090d" />
+    <link rel="canonical" href="http://localhost:3001/" />
+
+    <!-- Open Graph / Social Sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="MultiChat Studio" />
+    <meta
+      property="og:title"
+      content="MultiChat Studio — One Fluid Chat Studio for Twitch, YouTube, Kick &amp; TikTok"
+    />
+    <meta
+      property="og:description"
+      content="Read, highlight, moderate, and reply across Twitch, YouTube, Kick, and TikTok LIVE in one customizable real-time studio with native Watch Streaks, Super Chats, Gifts &amp; OBS Browser Source overlay."
+    />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="MultiChat Studio — Unified Stream Chat for Twitch, YouTube, Kick &amp; TikTok"
+    />
+    <meta
+      name="twitter:description"
+      content="The pro multistream chat studio with Twitch Watch Streaks, First-Time Chatters, 7TV/BTTV/FFZ emotes, multi-platform sending &amp; transparent OBS overlays."
+    />
+
+    <!-- Custom Display & Studio Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Structured Data (JSON-LD) for Search Engines -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "MultiChat Studio",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Windows, macOS, Linux, Web",
+        "description": "Real-time multi-platform live stream chat studio uniting Twitch, YouTube Live, Kick, and TikTok LIVE with native Watch Streaks, First-Time Chatter highlights, multi-platform sending, moderation, and transparent OBS overlays.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "featureList": [
+          "Unified or split chat views for Twitch, YouTube, Kick, and TikTok LIVE",
+          "Native Twitch Watch Streaks, First-Time Chatters, Channel Point Highlights, 7TV, BTTV, and FFZ emotes",
+          "Official OAuth 2.0/2.1 login for sending messages and moderation across Twitch, YouTube, and Kick",
+          "Transparent OBS Browser Source overlay synchronized in real time",
+          "AES-256-GCM encrypted local token storage"
+        ]
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does MultiChat Studio support Twitch Watch Streaks and First-Time Chatters?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. MultiChat Studio connects directly to Twitch IRCv3 tags and Helix API to highlight First-Time Chatters, Watch Streak milestones, Channel Point highlights, Subs, Bits, and Raids with customizable colors and sound alerts."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I use MultiChat Studio as an OBS Studio chat overlay?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Open the Customize panel and copy the OBS Browser Source URL (/?overlay=1) for a transparent, drop-shadowed unified chat overlay synced live to your theme and font preferences."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does TikTok LIVE chat integration work?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Enter any currently-live TikTok @username directly in Connections to stream real-time chat, sub-emotes, gifts, follows, likes, and live viewer counts without needing an API key."
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body class="bg-[#09090d] text-zinc-100 antialiased selection:bg-violet-500/30">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
