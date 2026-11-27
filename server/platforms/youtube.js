@@ -88,9 +88,11 @@ export class YouTubeConnector {
 
     try {
       // Option A: Resolve active live broadcast automatically from logged-in YouTube account
+      // Note: YouTube Data API v3 forbids passing both `broadcastStatus` and `mine` together;
+      // `broadcastStatus=active` already scopes strictly to the authenticated user's active broadcasts.
       if (!parsedVideoId && acc?.accessToken) {
         const resp = await fetch(
-          'https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,contentDetails,status&broadcastStatus=active&mine=true',
+          'https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,contentDetails,status&broadcastStatus=active',
           { headers: { Authorization: `Bearer ${acc.accessToken}` } }
         );
         const data = await resp.json();
@@ -100,7 +102,7 @@ export class YouTubeConnector {
         const broadcast = data.items?.[0];
         if (!broadcast?.snippet?.liveChatId) {
           throw new Error(
-            'No active YouTube livestream found on your account. Start a live broadcast or paste a YouTube Live URL / Video ID.'
+            'Signed in! No active YouTube livestream detected yet — go live or paste any YouTube Live URL / Video ID to connect.'
           );
         }
         this.videoId = broadcast.id;
