@@ -112,8 +112,35 @@ export function LegalPages({
   const [deleting, setDeleting] = useState(false);
   const [deletedMsg, setDeletedMsg] = useState('');
 
-  const handleExport = () => {
-    window.location.href = '/api/account/export';
+  const handleExport = async () => {
+    try {
+      const resp = await fetch('/api/account/export');
+      if (resp.ok && (resp.headers.get('content-type') || '').includes('application/json')) {
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'multichat-studio-data.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+    } catch {}
+    // Static CDN mode fallback: export locally saved browser demo preferences
+    const rawPrefs = localStorage.getItem('multichat_static_demo_prefs_v1');
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      mode: 'static-browser-demo',
+      note: 'No server-side personal data or OAuth tokens are stored on the static website.',
+      preferences: rawPrefs ? JSON.parse(rawPrefs) : null,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'multichat-studio-demo-data.json';
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleDeleteAll = async () => {
@@ -126,9 +153,20 @@ export function LegalPages({
     }
     setDeleting(true);
     try {
+      try {
+        localStorage.removeItem('multichat_static_demo_prefs_v1');
+      } catch {}
       const resp = await fetch('/api/account/delete-all', { method: 'POST' });
-      const data = await resp.json();
-      setDeletedMsg(data.message || 'All your data has been permanently erased.');
+      if (resp.ok && (resp.headers.get('content-type') || '').includes('application/json')) {
+        const data = await resp.json();
+        setDeletedMsg(data.message || 'All your data has been permanently erased.');
+      } else {
+        setDeletedMsg(
+          'All local browser demo preferences have been permanently erased. (The static website stores zero server-side data.)'
+        );
+      }
+    } catch {
+      setDeletedMsg('All local browser demo preferences have been permanently erased.');
     } finally {
       setDeleting(false);
     }
@@ -269,9 +307,11 @@ export function LegalPages({
                   to any MultiChat Studio server.
                 </li>
                 <li>
-                  <strong>Online Demo Website (Render):</strong> The public website serves as a
-                  download portal and interactive browser preview demo. No developer OAuth keys are
-                  active on the public demo.
+                  <strong>Online Demo Website (Netlify Static CDN):</strong> The public website is
+                  hosted as a 100% static frontpage and client-side interactive demo. No developer
+                  OAuth keys are active, and no personal data is transmitted to or stored on any
+                  MultiChat Studio backend server (demo theme preferences are saved solely inside
+                  your browser&apos;s local storage).
                 </li>
                 <li>
                   <strong>Live Chat Messages:</strong> Incoming chat messages (from Twitch, YouTube,
@@ -367,10 +407,12 @@ export function LegalPages({
                 6. Data Retention, Hosting &amp; International Transfers
               </h2>
               <p>
-                Public instances hosted on <strong>Render</strong> (Render Services, Inc., USA —
-                protected under EU Standard Contractual Clauses) run on ephemeral storage, meaning
-                session data is cleared on container restarts and inactive anonymous sessions are
-                automatically purged after 30 days. You can delete your data immediately at any time
+                The public website is hosted as a static site on <strong>Netlify</strong> (Netlify,
+                Inc., 512 2nd Street, Suite 200, San Francisco, CA 94107, USA — protected under EU
+                Standard Contractual Clauses). Because the public demo runs 100% client-side in your
+                browser, MultiChat Studio stores zero user accounts or chat messages on its servers.
+                When using the Windows Desktop App, all settings and encrypted OAuth tokens remain
+                strictly on your local PC. You can clear all local data immediately at any time
                 using the button above.
               </p>
 
@@ -504,18 +546,18 @@ export function LegalPages({
               <div className="border-t border-white/10 pt-4">
                 <h2 className="text-base font-bold text-white">Hébergeur (Hosting Provider)</h2>
                 <p className="mt-1">
-                  <strong>Render Services, Inc.</strong>
+                  <strong>Netlify, Inc.</strong>
                   <br />
-                  525 Brannan St, Suite 300, San Francisco, CA 94107, États-Unis
+                  512 2nd Street, Suite 200, San Francisco, CA 94107, États-Unis
                   <br />
                   Site web :{' '}
                   <a
-                    href="https://render.com"
+                    href="https://www.netlify.com"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-violet-400 underline"
                   >
-                    https://render.com
+                    https://www.netlify.com
                   </a>
                 </p>
               </div>

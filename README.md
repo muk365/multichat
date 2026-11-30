@@ -33,9 +33,15 @@ npm run electron:dev # Build & launch Electron desktop app locally
 
 ---
 
-## Render Frontpage Deployment
+## Netlify Static Frontpage Deployment (Recommended for SEO)
 
-Render hosts the animated Landing Page, Interactive Browser Demo, and RGPD Legal Pages (`/privacy`, `/terms`, `/legal`):
+Netlify hosts the animated Landing Page, 100% client-side Interactive Browser Demo, and RGPD Legal Pages (`/privacy`, `/terms`, `/legal`) on a global CDN with **zero cold starts** and instant Time-to-First-Byte for optimal Google SEO:
+- Auto-configured via [`netlify.toml`](./netlify.toml) (`base = "client"`, `publish = "dist"`, `command = "npm run build"`, SPA fallback `/* -> /index.html`, security & immutable asset cache headers).
+- Zero server environment variables required! Connect the GitHub repo on Netlify and every push to `main` deploys automatically.
+
+## Optional: Render Web Service Deployment
+
+`render.yaml` is also kept if you ever want to run the Node.js demo backend on Render:
 - **Build Command:** `npm install --omit=dev && npm run build`
 - **Start Command:** `npm start`
 - **Health Check:** `/healthz`

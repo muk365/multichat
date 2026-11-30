@@ -2,6 +2,7 @@ node_modules/
 client/node_modules/
 client/dist/
 release/
+.netlify/
 .data/
 .env
 *.tsbuildinfo

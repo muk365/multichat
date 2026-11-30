@@ -42,6 +42,32 @@ import {
 } from './components/LegalPages';
 import { SupportWidget } from './components/SupportWidget';
 import { playAlertSound } from './utils/sounds';
+import {
+  createInitialStaticSnapshot,
+  createDemoMessage,
+  createSelfDemoMessage,
+  DEFAULT_DEMO_PREFERENCES,
+  saveDemoPreferences,
+} from './utils/staticDemo';
+
+function isJsonResponse(resp: Response): boolean {
+  return (
+    resp.ok &&
+    (resp.headers.get('content-type') || '').toLowerCase().includes('application/json')
+  );
+}
+
+function isNewerSemver(latest: string, current: string): boolean {
+  const a = latest.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const b = current.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const av = a[i] || 0;
+    const bv = b[i] || 0;
+    if (av > bv) return true;
+    if (av < bv) return false;
+  }
+  return false;
+}
 
 type AppView = 'landing' | 'studio' | LegalTab;
 
@@ -122,19 +148,45 @@ export function App() {
     desktopMode: false,
   });
   const [wsConnected, setWsConnected] = useState(false);
+  const [staticMode, setStaticMode] = useState(false);
+  const staticModeRef = useRef(false);
 
   useEffect(() => {
     fetch('/api/meta')
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => (isJsonResponse(r) ? r.json() : null))
       .then((data) => {
         if (data) {
           setAppMeta({
             downloadUrl: data.downloadUrl || 'https://github.com/muk365/multichat/releases/latest',
-            tipUrl: data.tipUrl || '',
+            tipUrl: data.tipUrl || 'https://ko-fi.com/muk365',
             version: data.version || '1.0.1',
             desktopMode: Boolean(data.desktopMode),
           });
+          return;
         }
+        // Static CDN mode (e.g. Netlify) — optionally read latest public version from GitHub Releases
+        fetch('https://api.github.com/repos/muk365/multichat/releases/latest', {
+          headers: { Accept: 'application/vnd.github+json' },
+        })
+          .then((gh) => (gh.ok ? gh.json() : null))
+          .then((rel) => {
+            if (!rel?.tag_name) return;
+            const latestVer = String(rel.tag_name).replace(/^v/i, '');
+            const installer = Array.isArray(rel.assets)
+              ? rel.assets.find(
+                  (a: { name?: string; browser_download_url?: string }) =>
+                    typeof a.name === 'string' &&
+                    /setup/i.test(a.name) &&
+                    a.name.endsWith('.exe')
+                )
+              : null;
+            setAppMeta((prev) => ({
+              ...prev,
+              version: latestVer || prev.version,
+              downloadUrl: installer?.browser_download_url || rel.html_url || prev.downloadUrl,
+            }));
+          })
+          .catch(() => {});
       })
       .catch(() => {});
   }, []);
@@ -249,18 +301,27 @@ export function App() {
     };
 
     const connectWs = async () => {
-      // Ensure the browser has its HttpOnly session cookie (mc_sid) before opening /ws
-      if (!isOverlay) {
-        try {
-          const bootResp = await fetch('/api/bootstrap', { credentials: 'include' });
-          if (bootResp.ok) {
-            const bootData = await bootResp.json();
-            if (!disposed) setSnapshot(bootData);
-          }
-        } catch {}
-      }
+      // Detect whether a live Node backend exists (Desktop App / local dev / Render)
+      // or we are hosted as a 100% static CDN site (Netlify) where /api/* falls back to index.html.
+      let hasBackend = false;
+      try {
+        const bootResp = await fetch('/api/bootstrap', { credentials: 'include' });
+        if (isJsonResponse(bootResp)) {
+          hasBackend = true;
+          const bootData = await bootResp.json();
+          if (!disposed && !isOverlay) setSnapshot(bootData);
+        }
+      } catch {}
 
       if (disposed) return;
+
+      if (!hasBackend) {
+        staticModeRef.current = true;
+        setStaticMode(true);
+        setWsConnected(true);
+        setSnapshot((prev) => prev || createInitialStaticSnapshot(true));
+        return;
+      }
 
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const qs =
@@ -347,11 +408,50 @@ export function App() {
     };
   }, [maybePlaySound, isOverlay, overlayTokenParam]);
 
-  // API helpers
+  // Client-side Live Demo event stream when running on Static CDN (Netlify)
+  useEffect(() => {
+    if (!staticMode || !snapshot?.simulatorRunning) return;
+    if (view !== 'studio' && !isOverlay) return;
+    const timer = setInterval(() => {
+      const msg = createDemoMessage();
+      maybePlaySound(msg);
+      setSnapshot((prev) => {
+        if (!prev || !prev.simulatorRunning) return prev;
+        const next = prev.messages.concat(msg);
+        if (next.length > 350) next.splice(0, next.length - 350);
+        return { ...prev, messages: next };
+      });
+    }, 2200);
+    return () => clearInterval(timer);
+  }, [staticMode, snapshot?.simulatorRunning, view, isOverlay, maybePlaySound]);
+
+  // API helpers (with seamless local fallback in Static Demo Mode)
   const updatePreferences = useCallback(async (patch: Partial<Preferences>) => {
-    setSnapshot((prev) =>
-      prev ? { ...prev, preferences: { ...prev.preferences, ...patch } } : prev
-    );
+    setSnapshot((prev) => {
+      if (!prev) return prev;
+      const merged: Preferences = {
+        ...prev.preferences,
+        ...patch,
+        highlights: patch.highlights
+          ? { ...prev.preferences.highlights, ...patch.highlights }
+          : prev.preferences.highlights,
+        highlightColors: patch.highlightColors
+          ? { ...prev.preferences.highlightColors, ...patch.highlightColors }
+          : prev.preferences.highlightColors,
+        sounds: patch.sounds
+          ? { ...prev.preferences.sounds, ...patch.sounds }
+          : prev.preferences.sounds,
+        visiblePlatforms: patch.visiblePlatforms
+          ? { ...prev.preferences.visiblePlatforms, ...patch.visiblePlatforms }
+          : prev.preferences.visiblePlatforms,
+        overlay: patch.overlay
+          ? { ...prev.preferences.overlay, ...patch.overlay }
+          : prev.preferences.overlay,
+      };
+      if (staticModeRef.current) saveDemoPreferences(merged);
+      return { ...prev, preferences: merged };
+    });
+    if (staticModeRef.current) return;
     await fetch('/api/preferences', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -360,12 +460,26 @@ export function App() {
   }, []);
 
   const resetPreferences = useCallback(async () => {
+    if (staticModeRef.current) {
+      const defaults = structuredClone(DEFAULT_DEMO_PREFERENCES);
+      saveDemoPreferences(defaults);
+      setSnapshot((prev) => (prev ? { ...prev, preferences: defaults } : prev));
+      pushToast('info', 'Chat customization reset to defaults.');
+      return;
+    }
     await fetch('/api/preferences/reset', { method: 'POST' });
     pushToast('info', 'Chat customization reset to defaults.');
   }, [pushToast]);
 
   const connectChannel = useCallback(
     async (platform: Platform, channel: string) => {
+      if (staticModeRef.current) {
+        pushToast(
+          'info',
+          'Live platform connections run locally in the free Windows Desktop App!'
+        );
+        return;
+      }
       const resp = await fetch(`/api/connect/${platform}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -380,6 +494,7 @@ export function App() {
 
   const disconnectChannel = useCallback(
     async (platform: Platform) => {
+      if (staticModeRef.current) return;
       await fetch(`/api/disconnect/${platform}`, { method: 'POST' });
       pushToast('info', `Disconnected from ${PLATFORM_META[platform].name}.`);
     },
@@ -388,6 +503,13 @@ export function App() {
 
   const saveCredentials = useCallback(
     async (platform: Platform, payload: Record<string, string>) => {
+      if (staticModeRef.current) {
+        pushToast(
+          'info',
+          'API keys are stored locally with AES-256-GCM in the Windows Desktop App.'
+        );
+        return;
+      }
       const resp = await fetch(`/api/credentials/${platform}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -400,6 +522,7 @@ export function App() {
 
   const logoutPlatform = useCallback(
     async (platform: Platform) => {
+      if (staticModeRef.current) return;
       await fetch(`/api/accounts/${platform}/logout`, { method: 'POST' });
       pushToast('info', `Signed out of ${PLATFORM_META[platform].name}.`);
     },
@@ -407,6 +530,21 @@ export function App() {
   );
 
   const toggleSimulator = useCallback(async () => {
+    if (staticModeRef.current) {
+      let nextRunning = false;
+      setSnapshot((prev) => {
+        if (!prev) return prev;
+        nextRunning = !prev.simulatorRunning;
+        return { ...prev, simulatorRunning: nextRunning };
+      });
+      pushToast(
+        'info',
+        nextRunning
+          ? 'Live Demo Mode started — testing all 4 platforms!'
+          : 'Live Demo Mode paused.'
+      );
+      return;
+    }
     const resp = await fetch('/api/simulator/toggle', { method: 'POST' });
     const data = await resp.json();
     pushToast(
@@ -415,16 +553,42 @@ export function App() {
     );
   }, [pushToast]);
 
-  const triggerSimEvent = useCallback(async (kind: string) => {
-    await fetch('/api/simulator/trigger', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind }),
-    });
-  }, []);
+  const triggerSimEvent = useCallback(
+    async (kind: string) => {
+      if (staticModeRef.current) {
+        const msg = createDemoMessage(kind);
+        maybePlaySound(msg);
+        setSnapshot((prev) => {
+          if (!prev) return prev;
+          const next = prev.messages.concat(msg);
+          if (next.length > 350) next.splice(0, next.length - 350);
+          return { ...prev, messages: next };
+        });
+        return;
+      }
+      await fetch('/api/simulator/trigger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind }),
+      });
+    },
+    [maybePlaySound]
+  );
 
   const handleSend = useCallback(
     async (targets: Platform[], text: string) => {
+      if (staticModeRef.current) {
+        const dests: Platform[] = targets.length ? targets : ['twitch'];
+        const sentMsgs = dests.map((p) => createSelfDemoMessage(p, text, replyTo));
+        setSnapshot((prev) => {
+          if (!prev) return prev;
+          const next = prev.messages.concat(sentMsgs);
+          if (next.length > 350) next.splice(0, next.length - 350);
+          return { ...prev, messages: next };
+        });
+        setReplyTo(null);
+        return;
+      }
       const resp = await fetch('/api/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -461,6 +625,10 @@ export function App() {
   );
 
   const handlePin = useCallback(async (message: ChatMessage | null) => {
+    if (staticModeRef.current) {
+      setSnapshot((prev) => (prev ? { ...prev, pinnedMessage: message } : prev));
+      return;
+    }
     await fetch('/api/pin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -470,6 +638,27 @@ export function App() {
 
   const handleModerate = useCallback(
     async (msg: ChatMessage, action: 'delete' | 'timeout' | 'ban') => {
+      if (staticModeRef.current) {
+        setSnapshot((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            messages: prev.messages.map((m) => {
+              if (m.platform !== msg.platform) return m;
+              if (action === 'delete' && m.id === msg.id) return { ...m, deleted: true };
+              if (
+                (action === 'timeout' || action === 'ban') &&
+                m.author.username.toLowerCase() === msg.author.username.toLowerCase()
+              ) {
+                return { ...m, deleted: true };
+              }
+              return m;
+            }),
+          };
+        });
+        pushToast('success', `${action.toUpperCase()} previewed on ${msg.author.displayName} (Demo)`);
+        return;
+      }
       const resp = await fetch('/api/moderate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -493,10 +682,21 @@ export function App() {
   );
 
   const clearMessages = useCallback(async () => {
+    if (staticModeRef.current) {
+      setSnapshot((prev) => (prev ? { ...prev, messages: [], pinnedMessage: null } : prev));
+      return;
+    }
     await fetch('/api/messages/clear', { method: 'POST' });
   }, []);
 
   const rotateOverlayToken = useCallback(async () => {
+    if (staticModeRef.current) {
+      pushToast(
+        'info',
+        'Private OBS Browser Source overlays run locally at 0ms in the Windows Desktop App.'
+      );
+      return;
+    }
     const resp = await fetch('/api/overlay-token/rotate', { method: 'POST' });
     if (resp.ok) {
       pushToast('success', 'New private OBS Overlay URL generated! Update your OBS Browser Source.');
@@ -508,6 +708,42 @@ export function App() {
       if (checkingUpdates) return;
       setCheckingUpdates(true);
       try {
+        if (staticModeRef.current) {
+          const gh = await fetch('https://api.github.com/repos/muk365/multichat/releases/latest', {
+            headers: { Accept: 'application/vnd.github+json' },
+          });
+          if (!gh.ok) {
+            if (!silent) {
+              pushToast('info', `Latest web demo is v${appMeta.version}. Check GitHub Releases for Windows builds.`);
+            }
+            return;
+          }
+          const rel = await gh.json();
+          const latestVersion = String(rel.tag_name || appMeta.version).replace(/^v/i, '');
+          const installer = Array.isArray(rel.assets)
+            ? rel.assets.find(
+                (a: { name?: string; browser_download_url?: string }) =>
+                  typeof a.name === 'string' && /setup/i.test(a.name) && a.name.endsWith('.exe')
+              )
+            : null;
+          const info: UpdateInfo = {
+            ok: true,
+            currentVersion: appMeta.version,
+            latestVersion,
+            updateAvailable: isNewerSemver(latestVersion, appMeta.version),
+            releaseName: rel.name || `v${latestVersion}`,
+            downloadUrl: installer?.browser_download_url || rel.html_url || appMeta.downloadUrl,
+            releasePageUrl: rel.html_url || appMeta.downloadUrl,
+          };
+          setUpdateInfo(info);
+          if (info.updateAvailable) {
+            setUpdateBannerDismissed(false);
+            if (!silent) pushToast('success', `Update v${latestVersion} is available!`);
+          } else if (!silent) {
+            pushToast('success', `Latest release is v${latestVersion}!`);
+          }
+          return;
+        }
         const resp = await fetch(`/api/updates/check${silent ? '' : '?force=1'}`);
         const data: UpdateInfo = await resp.json();
         setUpdateInfo(data);
@@ -529,7 +765,7 @@ export function App() {
         setCheckingUpdates(false);
       }
     },
-    [checkingUpdates, pushToast]
+    [checkingUpdates, pushToast, appMeta.version, appMeta.downloadUrl]
   );
 
   const installDesktopUpdate = useCallback(async () => {
@@ -604,6 +840,10 @@ export function App() {
     async (withDemo = false) => {
       navigateTo('studio');
       if (withDemo && !snapshot?.simulatorRunning) {
+        if (staticModeRef.current) {
+          setSnapshot((prev) => (prev ? { ...prev, simulatorRunning: true } : prev));
+          return;
+        }
         await fetch('/api/simulator/toggle', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -692,7 +932,13 @@ export function App() {
                 MultiChat Studio
                 <span
                   className={`h-2 w-2 rounded-full ${wsConnected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`}
-                  title={wsConnected ? 'Real-time WebSocket Connected' : 'Reconnecting...'}
+                  title={
+                    staticMode
+                      ? 'Interactive Browser Demo (Static CDN)'
+                      : wsConnected
+                      ? 'Real-time WebSocket Connected'
+                      : 'Reconnecting...'
+                  }
                 />
               </div>
               <div className="flex items-center gap-1.5 text-[10px] font-medium text-zinc-400">
