@@ -24,3 +24,6 @@ services:
       # Direct download link for the Windows Desktop App (GitHub Releases or Google Drive)
       - key: DOWNLOAD_URL
         value: https://github.com/muk365/multichat/releases/latest
+      # Optional privacy-friendly tip link (e.g. https://ko-fi.com/muk365)
+      - key: TIP_URL
+        sync: false

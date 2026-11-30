@@ -26,9 +26,11 @@ import {
 import type { Platform } from '../types';
 import { PlatformIcon } from './PlatformIcons';
 import { SiteFooter, type LegalTab } from './LegalPages';
+import { SupportWidget } from './SupportWidget';
 
 interface Props {
   downloadUrl: string;
+  tipUrl?: string;
   version: string;
   onLaunchStudio: (withDemo?: boolean) => void;
   onNavigateLegal: (tab: LegalTab) => void;
@@ -200,7 +202,7 @@ const FAQS = [
   },
 ];
 
-export function LandingPage({ downloadUrl, version, onLaunchStudio, onNavigateLegal }: Props) {
+export function LandingPage({ downloadUrl, tipUrl, version, onLaunchStudio, onNavigateLegal }: Props) {
   const [heroTheme, setHeroTheme] = useState<keyof typeof HERO_THEMES>('obsidian');
   const [heroSplit, setHeroSplit] = useState(false);
   const [visibleFeed, setVisibleFeed] = useState<PreviewMsg[]>(DEMO_STREAM.slice(0, 4));
@@ -820,6 +822,9 @@ export function LandingPage({ downloadUrl, version, onLaunchStudio, onNavigateLe
           else if (dest !== 'landing') onNavigateLegal(dest);
         }}
       />
+
+      {/* ======================== FLOATING SUPPORT / TIP WIDGET ======================== */}
+      <SupportWidget variant="floating" tipUrl={tipUrl} />
     </div>
   );
 }

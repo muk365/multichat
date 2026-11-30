@@ -1,6 +1,6 @@
 {
   "name": "multichat-studio",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Unified real-time multi-platform streamer chat studio for Twitch, YouTube, Kick, and TikTok",
   "author": "Muk365",
   "main": "electron/main.cjs",

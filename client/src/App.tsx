@@ -40,6 +40,7 @@ import {
   OWNER_NAME,
   type LegalTab,
 } from './components/LegalPages';
+import { SupportWidget } from './components/SupportWidget';
 import { playAlertSound } from './utils/sounds';
 
 type AppView = 'landing' | 'studio' | LegalTab;
@@ -111,11 +112,13 @@ export function App() {
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [appMeta, setAppMeta] = useState<{
     downloadUrl: string;
+    tipUrl: string;
     version: string;
     desktopMode: boolean;
   }>({
     downloadUrl: 'https://github.com/muk365/multichat/releases/latest',
-    version: '1.0.0',
+    tipUrl: '',
+    version: '1.0.1',
     desktopMode: false,
   });
   const [wsConnected, setWsConnected] = useState(false);
@@ -127,7 +130,8 @@ export function App() {
         if (data) {
           setAppMeta({
             downloadUrl: data.downloadUrl || 'https://github.com/muk365/multichat/releases/latest',
-            version: data.version || '1.0.0',
+            tipUrl: data.tipUrl || '',
+            version: data.version || '1.0.1',
             desktopMode: Boolean(data.desktopMode),
           });
         }
@@ -613,6 +617,7 @@ export function App() {
     return (
       <LandingPage
         downloadUrl={appMeta.downloadUrl}
+        tipUrl={appMeta.tipUrl}
         version={appMeta.version}
         onLaunchStudio={handleLaunchFromLanding}
         onNavigateLegal={(tab) => navigateTo(tab)}
@@ -829,6 +834,8 @@ export function App() {
             <SlidersHorizontal size={13} />
             <span className="hidden lg:inline">Customize</span>
           </button>
+
+          <SupportWidget variant="toolbar" tipUrl={appMeta.tipUrl} />
         </div>
       </header>
 
