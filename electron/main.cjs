@@ -71,8 +71,12 @@ function createWindow() {
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    const allowedLocal = `http://localhost:${DESKTOP_PORT}`;
-    if (!url.startsWith(allowedLocal)) {
+    const allowedOrigin = `http://localhost:${DESKTOP_PORT}`;
+    let isAllowed = false;
+    try {
+      isAllowed = new URL(url).origin === allowedOrigin;
+    } catch {}
+    if (!isAllowed) {
       event.preventDefault();
       if (/^https?:\/\//i.test(url)) {
         shell.openExternal(url);

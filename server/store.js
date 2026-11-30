@@ -290,6 +290,19 @@ class MultiTenantStore {
     }, 300);
   }
 
+  flushPendingSave() {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+      this.saveNow();
+    }
+  }
+
+  clearAllCredentials() {
+    this.serverCredentials = createEmptyServerCredentials();
+    this.saveNow();
+  }
+
   saveNow() {
     try {
       if (!fs.existsSync(DATA_DIR)) {

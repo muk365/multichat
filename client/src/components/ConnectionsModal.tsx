@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   LogIn,
@@ -78,6 +78,23 @@ export function ConnectionsModal({
   const [copiedUri, setCopiedUri] = useState<string | null>(null);
   const [busyPlatform, setBusyPlatform] = useState<Platform | null>(null);
 
+  // Keep modal inputs synced with latest persisted channels & client IDs whenever reopened
+  useEffect(() => {
+    if (!open) return;
+    setChannelInputs({
+      twitch: lastChannels.twitch || '',
+      youtube: lastChannels.youtube || '',
+      kick: lastChannels.kick || '',
+      tiktok: lastChannels.tiktok || '',
+    });
+    setCredForms((prev) => ({
+      twitch: { ...prev.twitch, id: credentials.twitch?.clientId || '' },
+      youtube: { ...prev.youtube, id: credentials.youtube?.clientId || '' },
+      kick: { ...prev.kick, id: credentials.kick?.clientId || '' },
+      tiktok: prev.tiktok,
+    }));
+  }, [open, lastChannels, credentials]);
+
   if (!open) return null;
 
   const backendOrigin =
@@ -111,19 +128,15 @@ export function ConnectionsModal({
   };
 
   const handleSaveCreds = async (p: Platform) => {
+    if (p === 'tiktok') return;
     setBusyPlatform(p);
     try {
       const f = credForms[p];
-      const payload: Record<string, string> = {};
-      if (p === 'tiktok') {
-        payload.clientKey = f.id;
-        payload.clientSecret = f.secret || '__UNCHANGED__';
-        if (f.extra) payload.signApiKey = f.extra;
-      } else {
-        payload.clientId = f.id;
-        payload.clientSecret = f.secret || '__UNCHANGED__';
-        if (p === 'youtube' && f.extra) payload.apiKey = f.extra;
-      }
+      const payload: Record<string, string> = {
+        clientId: f.id,
+        clientSecret: f.secret || '__UNCHANGED__',
+      };
+      if (p === 'youtube' && f.extra) payload.apiKey = f.extra;
       await onSaveCredentials(p, payload);
       setCredForms((prev) => ({
         ...prev,

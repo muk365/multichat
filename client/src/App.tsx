@@ -206,6 +206,8 @@ export function App() {
       window.location.origin,
       'http://localhost:3001',
       'http://127.0.0.1:3001',
+      'http://localhost:17432',
+      'http://127.0.0.1:17432',
     ]);
     const handler = (ev: MessageEvent) => {
       if (!allowedOrigins.has(ev.origin)) return;

@@ -147,6 +147,12 @@ app.get('/healthz', (_req, res) => {
   res.json({ ok: true, mode: 'local', ...sessionManager.getStats() });
 });
 
+// Serve static assets BEFORE sessionMiddleware so bots/crawlers hitting assets don't mint cookies
+const clientDist = path.resolve(__dirname, '../client/dist');
+if (fs.existsSync(clientDist)) {
+  app.use(express.static(clientDist));
+}
+
 // Public metadata endpoint (no session cookie minted; powers Download CTA on Landing Page)
 app.get('/api/meta', (_req, res) => {
   res.json({
@@ -165,7 +171,28 @@ app.get('/api/updates/check', createRateLimiter('updates', 12, 60_000), async (r
   res.json(info);
 });
 
-// Desktop-only 1-click installer download & launch (preserves all encrypted %APPDATA% settings)
+// Attach signed HttpOnly per-user session cookie on interactive routes (/api, /auth)
+app.use(['/api', '/auth'], (req, res, next) => {
+  if (req.path === '/meta' || req.path === '/updates/check') return next();
+  return sessionMiddleware(req, res, next);
+});
+
+// Origin & CSRF verification for ALL /api mutations (including /api/updates/install!)
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && !isAllowedOrigin(origin, req.headers.host)) {
+    return res.status(403).json({ error: 'Blocked cross-origin request.' });
+  }
+  if (req.method === 'POST') {
+    const fetchSite = req.headers['sec-fetch-site'];
+    if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'same-site' && fetchSite !== 'none') {
+      return res.status(403).json({ error: 'Cross-site API request rejected.' });
+    }
+  }
+  next();
+});
+
+// Desktop-only 1-click installer download & launch (now strictly protected by Origin/CSRF middleware!)
 app.post('/api/updates/install', createRateLimiter('update-install', 3, 60_000), async (_req, res) => {
   if (!IS_DESKTOP || typeof desktopInstallHandler !== 'function') {
     return res.status(400).json({
@@ -181,33 +208,6 @@ app.post('/api/updates/install', createRateLimiter('update-install', 3, 60_000),
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
-});
-
-// Serve static assets BEFORE sessionMiddleware so bots/crawlers hitting assets don't mint cookies
-const clientDist = path.resolve(__dirname, '../client/dist');
-if (fs.existsSync(clientDist)) {
-  app.use(express.static(clientDist));
-}
-
-// Attach signed HttpOnly per-user session cookie on interactive routes (/api, /auth)
-app.use(['/api', '/auth'], (req, res, next) => {
-  if (req.path === '/meta' || req.path === '/updates/check') return next();
-  return sessionMiddleware(req, res, next);
-});
-
-// Origin & CSRF verification for API mutations
-app.use('/api', (req, res, next) => {
-  const origin = req.headers.origin;
-  if (origin && !isAllowedOrigin(origin, req.headers.host)) {
-    return res.status(403).json({ error: 'Blocked cross-origin request.' });
-  }
-  if (req.method === 'POST') {
-    const fetchSite = req.headers['sec-fetch-site'];
-    if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'same-site' && fetchSite !== 'none') {
-      return res.status(403).json({ error: 'Cross-site API request rejected.' });
-    }
-  }
-  next();
 });
 
 const server = http.createServer(app);
@@ -388,6 +388,9 @@ app.get('/api/account/export', createRateLimiter('export', 10, 60_000), (req, re
 app.post('/api/account/delete-all', createRateLimiter('delete', 5, 60_000), (req, res) => {
   sessionManager.destroySession(req.userId);
   store.deleteUser(req.userId);
+  if (IS_DESKTOP) {
+    store.clearAllCredentials();
+  }
   const isHttps =
     req.secure ||
     req.headers['x-forwarded-proto'] === 'https' ||
@@ -565,6 +568,9 @@ export async function startServer() {
 }
 
 export function stopServer() {
+  try {
+    store.flushPendingSave();
+  } catch {}
   try {
     wss.close();
   } catch {}

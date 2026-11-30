@@ -261,9 +261,17 @@ export function LegalPages({
                   chat, send messages on your behalf, and perform moderation actions you initiate.
                 </li>
                 <li>
-                  <strong>Encryption at Rest:</strong> All OAuth access and refresh tokens are
-                  encrypted with authenticated <strong>AES-256-GCM</strong> encryption and strictly
-                  isolated to your personal session.
+                  <strong>Windows Desktop App (Local-First Storage):</strong> When using the
+                  installed Windows Desktop App, your own Twitch, YouTube, and Kick API credentials
+                  and OAuth tokens are stored <strong>100% locally on your own computer</strong>{' '}
+                  (inside <code>%APPDATA%\MultiChat Studio\data\</code>), encrypted at rest with
+                  authenticated <strong>AES-256-GCM</strong> encryption, and are never transmitted
+                  to any MultiChat Studio server.
+                </li>
+                <li>
+                  <strong>Online Demo Website (Render):</strong> The public website serves as a
+                  download portal and interactive browser preview demo. No developer OAuth keys are
+                  active on the public demo.
                 </li>
                 <li>
                   <strong>Live Chat Messages:</strong> Incoming chat messages (from Twitch, YouTube,
