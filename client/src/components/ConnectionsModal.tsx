@@ -31,6 +31,7 @@ interface Props {
   onClose: () => void;
   publicMode?: boolean;
   downloadUrl?: string;
+  onOpenDownload?: () => void;
   platforms: Record<Platform, PlatformStatus>;
   accounts: Record<Platform, AccountSummary | null>;
   credentials: Record<Platform, CredentialsSummary>;
@@ -46,6 +47,7 @@ export function ConnectionsModal({
   onClose,
   publicMode = false,
   downloadUrl = 'https://github.com/muk365/multichat/releases/latest',
+  onOpenDownload,
   platforms,
   accounts,
   credentials,
@@ -192,15 +194,26 @@ export function ConnectionsModal({
                 Twitch, YouTube &amp; Kick API keys with unlimited quotas.
               </span>
             </div>
-            <a
-              href={downloadUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-bold text-white shadow transition hover:bg-violet-500"
-            >
-              <Download size={13} />
-              Download Windows (.exe)
-            </a>
+            {onOpenDownload ? (
+              <button
+                type="button"
+                onClick={onOpenDownload}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-bold text-white shadow transition hover:bg-violet-500 cursor-pointer"
+              >
+                <Download size={13} />
+                Download Windows (.exe)
+              </button>
+            ) : (
+              <a
+                href={downloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-bold text-white shadow transition hover:bg-violet-500"
+              >
+                <Download size={13} />
+                Download Windows (.exe)
+              </a>
+            )}
           </div>
         )}
 

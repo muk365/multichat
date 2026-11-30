@@ -41,6 +41,7 @@ import {
   type LegalTab,
 } from './components/LegalPages';
 import { SupportWidget } from './components/SupportWidget';
+import { DownloadModal, type ReleaseDownloads } from './components/DownloadModal';
 import { playAlertSound } from './utils/sounds';
 import {
   createInitialStaticSnapshot,
@@ -56,6 +57,13 @@ function isJsonResponse(resp: Response): boolean {
     (resp.headers.get('content-type') || '').toLowerCase().includes('application/json')
   );
 }
+
+function formatBytesMb(bytes?: number): string | undefined {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return undefined;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+const DEFAULT_RELEASES_URL = 'https://github.com/muk365/multichat/releases/latest';
 
 function isNewerSemver(latest: string, current: string): boolean {
   const a = latest.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -136,59 +144,95 @@ export function App() {
   }, []);
 
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
   const [appMeta, setAppMeta] = useState<{
     downloadUrl: string;
     tipUrl: string;
     version: string;
     desktopMode: boolean;
+    downloads: ReleaseDownloads;
   }>({
-    downloadUrl: 'https://github.com/muk365/multichat/releases/latest',
+    downloadUrl: DEFAULT_RELEASES_URL,
     tipUrl: 'https://ko-fi.com/muk365',
     version: '1.0.1',
     desktopMode: false,
+    downloads: {
+      version: '1.0.1',
+      releasesPageUrl: DEFAULT_RELEASES_URL,
+      installerUrl: DEFAULT_RELEASES_URL,
+      portableUrl: DEFAULT_RELEASES_URL,
+    },
   });
   const [wsConnected, setWsConnected] = useState(false);
   const [staticMode, setStaticMode] = useState(false);
   const staticModeRef = useRef(false);
 
   useEffect(() => {
+    const fetchGitHubReleaseAssets = () => {
+      fetch('https://api.github.com/repos/muk365/multichat/releases/latest', {
+        headers: { Accept: 'application/vnd.github+json' },
+      })
+        .then((gh) => (gh.ok ? gh.json() : null))
+        .then((rel) => {
+          if (!rel?.tag_name) return;
+          const latestVer = String(rel.tag_name).replace(/^v/i, '');
+          const assets: Array<{ name?: string; browser_download_url?: string; size?: number }> =
+            Array.isArray(rel.assets) ? rel.assets : [];
+          const installer = assets.find(
+            (a) => typeof a.name === 'string' && /setup/i.test(a.name) && a.name.endsWith('.exe')
+          );
+          const portable = assets.find(
+            (a) => typeof a.name === 'string' && /portable/i.test(a.name) && a.name.endsWith('.exe')
+          );
+          const releasePage = rel.html_url || DEFAULT_RELEASES_URL;
+          setAppMeta((prev) => ({
+            ...prev,
+            version: latestVer || prev.version,
+            downloadUrl: releasePage,
+            downloads: {
+              version: latestVer || prev.version,
+              releasesPageUrl: releasePage,
+              installerUrl: installer?.browser_download_url || releasePage,
+              installerName: installer?.name,
+              installerSize: formatBytesMb(installer?.size),
+              portableUrl: portable?.browser_download_url || releasePage,
+              portableName: portable?.name,
+              portableSize: formatBytesMb(portable?.size),
+            },
+          }));
+        })
+        .catch(() => {});
+    };
+
     fetch('/api/meta')
       .then((r) => (isJsonResponse(r) ? r.json() : null))
       .then((data) => {
         if (data) {
-          setAppMeta({
-            downloadUrl: data.downloadUrl || 'https://github.com/muk365/multichat/releases/latest',
+          const ver = data.version || '1.0.1';
+          const fallbackUrl = data.downloadUrl || DEFAULT_RELEASES_URL;
+          setAppMeta((prev) => ({
+            ...prev,
+            downloadUrl: fallbackUrl,
             tipUrl: data.tipUrl || 'https://ko-fi.com/muk365',
-            version: data.version || '1.0.1',
+            version: ver,
             desktopMode: Boolean(data.desktopMode),
-          });
+            downloads: {
+              ...prev.downloads,
+              version: ver,
+              releasesPageUrl: fallbackUrl,
+              installerUrl: fallbackUrl,
+              portableUrl: fallbackUrl,
+            },
+          }));
+          if (!data.desktopMode) fetchGitHubReleaseAssets();
           return;
         }
-        // Static CDN mode (e.g. Netlify) — optionally read latest public version from GitHub Releases
-        fetch('https://api.github.com/repos/muk365/multichat/releases/latest', {
-          headers: { Accept: 'application/vnd.github+json' },
-        })
-          .then((gh) => (gh.ok ? gh.json() : null))
-          .then((rel) => {
-            if (!rel?.tag_name) return;
-            const latestVer = String(rel.tag_name).replace(/^v/i, '');
-            const installer = Array.isArray(rel.assets)
-              ? rel.assets.find(
-                  (a: { name?: string; browser_download_url?: string }) =>
-                    typeof a.name === 'string' &&
-                    /setup/i.test(a.name) &&
-                    a.name.endsWith('.exe')
-                )
-              : null;
-            setAppMeta((prev) => ({
-              ...prev,
-              version: latestVer || prev.version,
-              downloadUrl: installer?.browser_download_url || rel.html_url || prev.downloadUrl,
-            }));
-          })
-          .catch(() => {});
+        // Static CDN mode (e.g. Netlify) — load both Installer & Portable URLs from GitHub Releases
+        fetchGitHubReleaseAssets();
       })
-      .catch(() => {});
+      .catch(() => {
+        fetchGitHubReleaseAssets();
+      });
   }, []);
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
@@ -857,13 +901,21 @@ export function App() {
   // ======================== LANDING & LEGAL ROUTES ========================
   if (!isOverlay && view === 'landing') {
     return (
-      <LandingPage
-        downloadUrl={appMeta.downloadUrl}
-        tipUrl={appMeta.tipUrl}
-        version={appMeta.version}
-        onLaunchStudio={handleLaunchFromLanding}
-        onNavigateLegal={(tab) => navigateTo(tab)}
-      />
+      <>
+        <LandingPage
+          downloadUrl={appMeta.downloadUrl}
+          tipUrl={appMeta.tipUrl}
+          version={appMeta.version}
+          onOpenDownload={() => setDownloadModalOpen(true)}
+          onLaunchStudio={handleLaunchFromLanding}
+          onNavigateLegal={(tab) => navigateTo(tab)}
+        />
+        <DownloadModal
+          open={downloadModalOpen}
+          onClose={() => setDownloadModalOpen(false)}
+          downloads={appMeta.downloads}
+        />
+      </>
     );
   }
 
@@ -1151,15 +1203,14 @@ export function App() {
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <a
-              href={appMeta.downloadUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-violet-500"
+            <button
+              type="button"
+              onClick={() => setDownloadModalOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-violet-500 cursor-pointer"
             >
               <Download size={11} />
               Download Windows (.exe)
-            </a>
+            </button>
             <button
               type="button"
               onClick={() => setDemoBannerDismissed(true)}
@@ -1372,6 +1423,10 @@ export function App() {
         onClose={() => setConnectionsOpen(false)}
         publicMode={Boolean(snapshot.publicMode)}
         downloadUrl={appMeta.downloadUrl}
+        onOpenDownload={() => {
+          setConnectionsOpen(false);
+          setDownloadModalOpen(true);
+        }}
         platforms={platforms}
         accounts={accounts}
         credentials={credentials}
@@ -1380,6 +1435,12 @@ export function App() {
         onDisconnectChannel={disconnectChannel}
         onSaveCredentials={saveCredentials}
         onLogout={logoutPlatform}
+      />
+
+      <DownloadModal
+        open={downloadModalOpen}
+        onClose={() => setDownloadModalOpen(false)}
+        downloads={appMeta.downloads}
       />
 
       <CustomizeDrawer

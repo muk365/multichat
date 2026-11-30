@@ -32,6 +32,7 @@ interface Props {
   downloadUrl: string;
   tipUrl?: string;
   version: string;
+  onOpenDownload: () => void;
   onLaunchStudio: (withDemo?: boolean) => void;
   onNavigateLegal: (tab: LegalTab) => void;
 }
@@ -202,7 +203,13 @@ const FAQS = [
   },
 ];
 
-export function LandingPage({ downloadUrl, tipUrl, version, onLaunchStudio, onNavigateLegal }: Props) {
+export function LandingPage({
+  tipUrl,
+  version,
+  onOpenDownload,
+  onLaunchStudio,
+  onNavigateLegal,
+}: Props) {
   const [heroTheme, setHeroTheme] = useState<keyof typeof HERO_THEMES>('obsidian');
   const [heroSplit, setHeroSplit] = useState(false);
   const [visibleFeed, setVisibleFeed] = useState<PreviewMsg[]>(DEMO_STREAM.slice(0, 4));
@@ -296,15 +303,14 @@ export function LandingPage({ downloadUrl, tipUrl, version, onLaunchStudio, onNa
               <Play size={12} className="fill-current" />
               Web Demo
             </button>
-            <a
-              href={downloadUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="lp-gradient-btn lp-shimmer-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-lg shadow-violet-600/30 transition hover:scale-[1.03]"
+            <button
+              type="button"
+              onClick={onOpenDownload}
+              className="lp-gradient-btn lp-shimmer-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-lg shadow-violet-600/30 transition hover:scale-[1.03] cursor-pointer"
             >
               <Download size={14} />
               <span>Download Windows</span>
-            </a>
+            </button>
           </div>
         </nav>
       </header>
@@ -337,15 +343,14 @@ export function LandingPage({ downloadUrl, tipUrl, version, onLaunchStudio, onNa
 
               {/* CTA Row */}
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
-                <a
-                  href={downloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="lp-gradient-btn lp-shimmer-btn inline-flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-extrabold text-white shadow-[0_12px_40px_-8px_rgba(145,70,255,0.65)] transition hover:scale-[1.03]"
+                <button
+                  type="button"
+                  onClick={onOpenDownload}
+                  className="lp-gradient-btn lp-shimmer-btn inline-flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-extrabold text-white shadow-[0_12px_40px_-8px_rgba(145,70,255,0.65)] transition hover:scale-[1.03] cursor-pointer"
                 >
                   <Download size={16} />
-                  <span>Download for Windows (.exe)</span>
-                </a>
+                  <span>Download for Windows</span>
+                </button>
                 <button
                   onClick={() => onLaunchStudio(true)}
                   className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.05] px-5 py-3.5 text-sm font-bold text-white backdrop-blur-md transition hover:border-violet-400/50 hover:bg-white/10 cursor-pointer"
@@ -354,6 +359,10 @@ export function LandingPage({ downloadUrl, tipUrl, version, onLaunchStudio, onNa
                   <span>Try Interactive Browser Demo</span>
                 </button>
               </div>
+              <p className="mt-2.5 text-[11px] text-zinc-400">
+                Includes both <strong className="text-zinc-200">Windows Setup Installer</strong> and{' '}
+                <strong className="text-zinc-200">Zero-Install Portable (.exe)</strong>
+              </p>
 
               {/* Trust / Capability Micro-Stats */}
               <div className="mt-9 grid grid-cols-3 gap-4 border-t border-white/10 pt-6">
@@ -794,15 +803,14 @@ export function LandingPage({ downloadUrl, tipUrl, version, onLaunchStudio, onNa
               browser.
             </p>
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-              <a
-                href={downloadUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="lp-gradient-btn lp-shimmer-btn inline-flex items-center gap-2 rounded-2xl px-7 py-3.5 text-sm font-extrabold text-white shadow-xl transition hover:scale-[1.03]"
+              <button
+                type="button"
+                onClick={onOpenDownload}
+                className="lp-gradient-btn lp-shimmer-btn inline-flex items-center gap-2 rounded-2xl px-7 py-3.5 text-sm font-extrabold text-white shadow-xl transition hover:scale-[1.03] cursor-pointer"
               >
                 <Download size={16} />
-                <span>Download for Windows (.exe)</span>
-              </a>
+                <span>Download for Windows</span>
+              </button>
               <button
                 onClick={() => onLaunchStudio(true)}
                 className="inline-flex items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-6 py-3.5 text-sm font-bold text-white backdrop-blur-md transition hover:bg-white/15 cursor-pointer"
