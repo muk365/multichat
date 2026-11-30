@@ -2,3 +2,5 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /auth/
+
+Sitemap: https://multichat-studio.netlify.app/sitemap.xml
