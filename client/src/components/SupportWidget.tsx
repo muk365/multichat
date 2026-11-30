@@ -126,7 +126,7 @@ export function SupportWidget({ variant, tipUrl }: Props) {
 
   if (variant === 'floating') {
     return (
-      <div ref={wrapRef} className="fixed right-5 bottom-5 z-40">
+      <div ref={wrapRef} className="fixed right-5 bottom-20 z-50">
         {panel}
         <button
           type="button"
