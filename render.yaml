@@ -17,25 +17,10 @@ services:
         generateValue: true
       - key: ENCRYPTION_KEY
         generateValue: true
-      # Set APP_URL in Render Dashboard once your URL is created, e.g.:
+      # Set APP_URL in Render Dashboard to your live Render URL, e.g.:
       # https://multichat-studio.onrender.com
       - key: APP_URL
         sync: false
       # Direct download link for the Windows Desktop App (GitHub Releases or Google Drive)
       - key: DOWNLOAD_URL
         value: https://github.com/muk365/multichat/releases/latest
-      - key: TWITCH_CLIENT_ID
-        sync: false
-      - key: TWITCH_CLIENT_SECRET
-        sync: false
-      - key: YOUTUBE_CLIENT_ID
-        sync: false
-      - key: YOUTUBE_CLIENT_SECRET
-        sync: false
-      - key: KICK_CLIENT_ID
-        sync: false
-      - key: KICK_CLIENT_SECRET
-        sync: false
-      # Optional free EulerStream key (recommended on cloud IPs for TikTok LIVE)
-      - key: TIKTOK_SIGN_API_KEY
-        sync: false

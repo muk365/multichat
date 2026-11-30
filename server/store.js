@@ -266,8 +266,12 @@ class MultiTenantStore {
   }
 
   applyEnvCredentials() {
+    // In Public Web Demo mode (Render), never load owner API keys so zero personal quotas can be consumed
+    if (this.isPublicMode()) {
+      this.serverCredentials = createEmptyServerCredentials();
+      return;
+    }
     const c = this.serverCredentials;
-    // Server environment variables always take precedence in public/cloud deployments
     if (process.env.TWITCH_CLIENT_ID) c.twitch.clientId = process.env.TWITCH_CLIENT_ID.trim();
     if (process.env.TWITCH_CLIENT_SECRET) c.twitch.clientSecret = process.env.TWITCH_CLIENT_SECRET.trim();
     if (process.env.YOUTUBE_CLIENT_ID) c.youtube.clientId = process.env.YOUTUBE_CLIENT_ID.trim();
@@ -372,8 +376,8 @@ class MultiTenantStore {
         hasSignApiKey: Boolean(c.signApiKey),
         configured:
           platform === 'tiktok'
-            ? true
-            : Boolean(c.clientId && c.clientSecret),
+            ? !publicMode
+            : !publicMode && Boolean(c.clientId && c.clientSecret),
       };
     }
     return summary;

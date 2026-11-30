@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   Loader2,
   Info,
+  Download,
 } from 'lucide-react';
 import type {
   AccountSummary,
@@ -29,6 +30,7 @@ interface Props {
   open: boolean;
   onClose: () => void;
   publicMode?: boolean;
+  downloadUrl?: string;
   platforms: Record<Platform, PlatformStatus>;
   accounts: Record<Platform, AccountSummary | null>;
   credentials: Record<Platform, CredentialsSummary>;
@@ -43,6 +45,7 @@ export function ConnectionsModal({
   open,
   onClose,
   publicMode = false,
+  downloadUrl = 'https://github.com/muk365/multichat/releases/latest',
   platforms,
   accounts,
   credentials,
@@ -165,6 +168,29 @@ export function ConnectionsModal({
           </button>
         </div>
 
+        {/* Web Demo Notice Banner (on Render public showcase) */}
+        {publicMode && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-500/25 bg-violet-500/10 px-6 py-3 text-xs text-violet-100">
+            <div className="flex items-center gap-2">
+              <Info size={15} className="shrink-0 text-violet-300" />
+              <span>
+                <strong>Browser Preview Demo:</strong> No developer API keys are active on this web
+                demo. Download the <strong>Windows Desktop App</strong> to enter your own private
+                Twitch, YouTube &amp; Kick API keys with unlimited quotas.
+              </span>
+            </div>
+            <a
+              href={downloadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-bold text-white shadow transition hover:bg-violet-500"
+            >
+              <Download size={13} />
+              Download Windows (.exe)
+            </a>
+          </div>
+        )}
+
         {/* Platform Cards Grid */}
         <div className="mc-scroll grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-5 md:grid-cols-2">
           {PLATFORMS.map((p) => {
@@ -226,13 +252,20 @@ export function ConnectionsModal({
                     >
                       <LogOut size={12} /> Logout
                     </button>
-                  ) : publicMode && !cred?.configured ? (
-                    <span
-                      title="Server admin has not configured OAuth keys for this platform yet"
-                      className="inline-flex items-center rounded-xl border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-zinc-400"
+                  ) : publicMode ? (
+                    <a
+                      href={downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="OAuth login uses your own API keys in the Windows Desktop App"
+                      className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:brightness-110"
+                      style={{
+                        backgroundColor: p === 'kick' ? '#16a34a' : meta.color,
+                      }}
                     >
-                      Read-Only Mode
-                    </span>
+                      <LogIn size={13} />
+                      Sign in (Desktop)
+                    </a>
                   ) : (
                     <button
                       onClick={() => {

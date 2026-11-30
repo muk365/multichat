@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   Radio,
   Home,
+  Download,
 } from 'lucide-react';
 import type {
   AppSnapshot,
@@ -125,6 +126,7 @@ export function App() {
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightsOnly, setHighlightsOnly] = useState(false);
+  const [demoBannerDismissed, setDemoBannerDismissed] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const prefsRef = useRef<Preferences | null>(null);
@@ -747,6 +749,38 @@ export function App() {
         </div>
       </header>
 
+      {/* ======================== WEB DEMO DOWNLOAD STRIP (RENDER ONLY) ======================== */}
+      {snapshot.publicMode && !demoBannerDismissed && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-violet-500/25 bg-gradient-to-r from-violet-950/80 via-[#150c28] to-fuchsia-950/70 px-4 py-1.5 text-xs text-violet-100">
+          <div className="flex items-center gap-2">
+            <Sparkles size={13} className="shrink-0 text-amber-300" />
+            <span>
+              <strong>Interactive Browser Demo</strong> — Connect your own Twitch, YouTube, Kick &amp;
+              TikTok APIs for unlimited 24h+ streams in the Windows Desktop App.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <a
+              href={appMeta.downloadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-violet-500"
+            >
+              <Download size={11} />
+              Download Windows (.exe)
+            </a>
+            <button
+              type="button"
+              onClick={() => setDemoBannerDismissed(true)}
+              aria-label="Dismiss banner"
+              className="rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-white cursor-pointer"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ======================== SEARCH & FILTER SUB-BAR ======================== */}
       <div
         className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-1.5"
@@ -933,6 +967,7 @@ export function App() {
         open={connectionsOpen}
         onClose={() => setConnectionsOpen(false)}
         publicMode={Boolean(snapshot.publicMode)}
+        downloadUrl={appMeta.downloadUrl}
         platforms={platforms}
         accounts={accounts}
         credentials={credentials}
