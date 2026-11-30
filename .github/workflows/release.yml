@@ -45,6 +45,8 @@ jobs:
 
       - name: Build client & Windows installers (NSIS + Portable)
         run: npm run dist:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
       - name: List built release artifacts
         shell: pwsh
@@ -61,12 +63,12 @@ jobs:
             ## MultiChat Studio ${{ steps.meta.outputs.tag }} (commit `${{ steps.meta.outputs.sha }}`)
 
             ### Downloads for Windows (x64)
-            - **Installer (recommended):** `MultiChat Studio Setup ${{ steps.meta.outputs.version }}.exe` — includes Start Menu & Desktop shortcuts and preserves your settings on upgrades.
+            - **Installer (recommended):** `MultiChat-Studio-Setup-${{ steps.meta.outputs.version }}.exe` — includes Start Menu & Desktop shortcuts and preserves your settings on upgrades.
             - **Portable:** `MultiChat-Studio-Portable-${{ steps.meta.outputs.version }}.exe` — run anywhere without installing.
 
             > **Note:** Your Twitch, YouTube, and Kick API keys & OAuth tokens are encrypted locally with AES-256-GCM in `%APPDATA%\MultiChat Studio\data\`.
           files: |
-            release/MultiChat Studio Setup *.exe
+            release/MultiChat-Studio-Setup-*.exe
             release/MultiChat-Studio-Portable-*.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -13,7 +13,7 @@
     "start": "node server/index.js",
     "install:all": "npm install && npm --prefix client install --include=dev",
     "electron:dev": "npm run build && electron .",
-    "dist:win": "npm run build && electron-builder --win"
+    "dist:win": "npm run build && electron-builder --win --publish never"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -46,6 +46,7 @@
     "asar": true,
     "win": {
       "icon": "build/icon.png",
+      "signAndEditExecutable": false,
       "target": [
         {
           "target": "nsis",
@@ -62,6 +63,7 @@
       ]
     },
     "nsis": {
+      "artifactName": "MultiChat-Studio-Setup-${version}.exe",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
