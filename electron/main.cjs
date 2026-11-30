@@ -32,6 +32,13 @@ async function bootLocalServer() {
   const serverEntry = pathToFileURL(path.join(__dirname, '../server/index.js')).href;
   const mod = await import(serverEntry);
   stopBackend = mod.stopServer;
+  if (typeof mod.setDesktopInstallHandler === 'function') {
+    mod.setDesktopInstallHandler(async (installerPath) => {
+      await shell.openPath(installerPath);
+      if (typeof stopBackend === 'function') stopBackend();
+      app.quit();
+    });
+  }
   await mod.startServer();
 }
 

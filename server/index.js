@@ -18,6 +18,12 @@ import {
 } from './session.js';
 import { sessionManager } from './sessionManager.js';
 import { createAuthRouter } from './auth.js';
+import { getAppVersion, checkForUpdates, downloadLatestInstaller } from './updater.js';
+
+let desktopInstallHandler = null;
+export function setDesktopInstallHandler(fn) {
+  desktopInstallHandler = fn;
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3001);
@@ -146,8 +152,33 @@ app.get('/api/meta', (_req, res) => {
     desktopMode: IS_DESKTOP,
     publicMode: store.isPublicMode(),
     downloadUrl: DOWNLOAD_URL,
-    version: '1.0.0',
+    version: getAppVersion(),
   });
+});
+
+// Check GitHub Releases for newer MultiChat Studio version
+app.get('/api/updates/check', createRateLimiter('updates', 12, 60_000), async (req, res) => {
+  const force = req.query.force === '1';
+  const info = await checkForUpdates({ force });
+  res.json(info);
+});
+
+// Desktop-only 1-click installer download & launch (preserves all encrypted %APPDATA% settings)
+app.post('/api/updates/install', createRateLimiter('update-install', 3, 60_000), async (_req, res) => {
+  if (!IS_DESKTOP || typeof desktopInstallHandler !== 'function') {
+    return res.status(400).json({
+      error: 'In-app installation is only available inside the Windows Desktop App.',
+    });
+  }
+  try {
+    const { destPath, version } = await downloadLatestInstaller();
+    res.json({ ok: true, version, message: `Installer v${version} downloaded. Launching setup...` });
+    setTimeout(() => {
+      desktopInstallHandler(destPath);
+    }, 350);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // Serve static assets BEFORE sessionMiddleware so bots/crawlers hitting assets don't mint cookies
@@ -158,7 +189,7 @@ if (fs.existsSync(clientDist)) {
 
 // Attach signed HttpOnly per-user session cookie on interactive routes (/api, /auth)
 app.use(['/api', '/auth'], (req, res, next) => {
-  if (req.path === '/meta') return next();
+  if (req.path === '/meta' || req.path === '/updates/check') return next();
   return sessionMiddleware(req, res, next);
 });
 

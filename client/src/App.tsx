@@ -15,6 +15,8 @@ import {
   Radio,
   Home,
   Download,
+  RefreshCw,
+  ArrowUpCircle,
 } from 'lucide-react';
 import type {
   AppSnapshot,
@@ -48,6 +50,17 @@ function pathToView(pathname: string): AppView {
   if (pathname.startsWith('/terms')) return 'terms';
   if (pathname.startsWith('/legal')) return 'legal';
   return 'landing';
+}
+
+interface UpdateInfo {
+  ok: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  releaseName?: string;
+  downloadUrl?: string;
+  releasePageUrl?: string;
+  error?: string;
 }
 
 interface Toast {
@@ -127,6 +140,10 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightsOnly, setHighlightsOnly] = useState(false);
   const [demoBannerDismissed, setDemoBannerDismissed] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const prefsRef = useRef<Preferences | null>(null);
@@ -480,6 +497,72 @@ export function App() {
     }
   }, [pushToast]);
 
+  const checkForUpdatesNow = useCallback(
+    async (silent = false) => {
+      if (checkingUpdates) return;
+      setCheckingUpdates(true);
+      try {
+        const resp = await fetch(`/api/updates/check${silent ? '' : '?force=1'}`);
+        const data: UpdateInfo = await resp.json();
+        setUpdateInfo(data);
+        if (data.updateAvailable) {
+          setUpdateBannerDismissed(false);
+          if (!silent) {
+            pushToast('success', `Update v${data.latestVersion} is available!`);
+          }
+        } else if (!silent) {
+          if (data.ok) {
+            pushToast('success', `You're up to date! (v${data.currentVersion})`);
+          } else {
+            pushToast('error', data.error || 'Could not reach GitHub Releases.');
+          }
+        }
+      } catch {
+        if (!silent) pushToast('error', 'Failed to check for updates.');
+      } finally {
+        setCheckingUpdates(false);
+      }
+    },
+    [checkingUpdates, pushToast]
+  );
+
+  const installDesktopUpdate = useCallback(async () => {
+    if (!appMeta.desktopMode) {
+      if (updateInfo?.downloadUrl) {
+        window.open(updateInfo.downloadUrl, '_blank', 'noopener,noreferrer');
+      }
+      return;
+    }
+    setInstallingUpdate(true);
+    pushToast('info', `Downloading MultiChat Studio v${updateInfo?.latestVersion || ''} installer...`);
+    try {
+      const resp = await fetch('/api/updates/install', { method: 'POST' });
+      const data = await resp.json();
+      if (!resp.ok) {
+        pushToast('error', data.error || 'Download failed — opening GitHub Release page.');
+        if (updateInfo?.releasePageUrl) {
+          window.open(updateInfo.releasePageUrl, '_blank', 'noopener,noreferrer');
+        }
+      } else {
+        pushToast('success', data.message || 'Launching installer...');
+      }
+    } catch {
+      pushToast('error', 'Update download failed.');
+    } finally {
+      setInstallingUpdate(false);
+    }
+  }, [appMeta.desktopMode, updateInfo, pushToast]);
+
+  // Automatic startup update check in Desktop App
+  useEffect(() => {
+    if (isOverlay || !appMeta.desktopMode) return;
+    const timer = setTimeout(() => {
+      checkForUpdatesNow(true);
+    }, 1500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOverlay, appMeta.desktopMode]);
+
   // Filter messages according to search, platform visibility, joins/likes toggle, and highlights filter
   const filteredMessages = useMemo(() => {
     if (!snapshot) return [];
@@ -749,6 +832,59 @@ export function App() {
         </div>
       </header>
 
+      {/* ======================== UPDATE AVAILABLE BANNER ======================== */}
+      {updateInfo?.updateAvailable && !updateBannerDismissed && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-emerald-500/35 bg-gradient-to-r from-emerald-950/90 via-[#0b1f1a] to-cyan-950/80 px-4 py-2 text-xs text-emerald-100">
+          <div className="flex items-center gap-2">
+            <ArrowUpCircle size={15} className="shrink-0 text-emerald-400" />
+            <span>
+              <strong>New version available:</strong> MultiChat Studio{' '}
+              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono font-bold text-emerald-300">
+                v{updateInfo.latestVersion}
+              </span>{' '}
+              <span className="text-zinc-400">(installed: v{updateInfo.currentVersion})</span>
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={installingUpdate}
+              onClick={installDesktopUpdate}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-bold text-white shadow transition hover:bg-emerald-500 disabled:opacity-60 cursor-pointer"
+            >
+              {installingUpdate ? (
+                <RefreshCw size={11} className="animate-spin" />
+              ) : (
+                <Download size={11} />
+              )}
+              {installingUpdate
+                ? 'Downloading...'
+                : appMeta.desktopMode
+                ? 'Download & Install Update'
+                : 'Download Update'}
+            </button>
+            {updateInfo.releasePageUrl && (
+              <a
+                href={updateInfo.releasePageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 hover:bg-white/10"
+              >
+                Release Notes
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => setUpdateBannerDismissed(true)}
+              aria-label="Dismiss update banner"
+              className="rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-white cursor-pointer"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ======================== WEB DEMO DOWNLOAD STRIP (RENDER ONLY) ======================== */}
       {snapshot.publicMode && !demoBannerDismissed && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-violet-500/25 bg-gradient-to-r from-violet-950/80 via-[#150c28] to-fuchsia-950/70 px-4 py-1.5 text-xs text-violet-100">
@@ -924,10 +1060,23 @@ export function App() {
           borderColor: 'var(--mc-border)',
         }}
       >
-        <span>
-          © {new Date().getFullYear()} <strong className="text-zinc-300">{OWNER_NAME}</strong> —
-          MultiChat Studio
-        </span>
+        <div className="flex items-center gap-2.5">
+          <span>
+            © {new Date().getFullYear()} <strong className="text-zinc-300">{OWNER_NAME}</strong> —
+            MultiChat Studio{' '}
+            <span className="font-mono text-[10px] text-zinc-500">v{appMeta.version}</span>
+          </span>
+          <button
+            type="button"
+            disabled={checkingUpdates}
+            onClick={() => checkForUpdatesNow(false)}
+            title="Check GitHub Releases for a newer version"
+            className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-semibold text-zinc-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw size={10} className={checkingUpdates ? 'animate-spin' : ''} />
+            <span>{checkingUpdates ? 'Checking...' : 'Check Updates'}</span>
+          </button>
+        </div>
         <div className="flex items-center gap-3">
           <a
             href={DISCORD_URL}
