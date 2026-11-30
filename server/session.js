@@ -9,6 +9,11 @@ const DATA_DIR = process.env.DATA_DIR
   : path.resolve(__dirname, '../.data');
 const SESSION_KEY_FILE = path.join(DATA_DIR, '.session.key');
 export const SESSION_COOKIE_NAME = 'mc_sid';
+export const DESKTOP_USER_ID = '00000000-0000-4000-8000-000000000001';
+
+export function isDesktopMode() {
+  return process.env.DESKTOP_MODE === 'true';
+}
 
 function getSessionSecret() {
   if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
@@ -75,6 +80,7 @@ export function parseCookies(cookieHeader) {
 }
 
 export function getUserIdFromCookieHeader(cookieHeader) {
+  if (isDesktopMode()) return DESKTOP_USER_ID;
   const cookies = parseCookies(cookieHeader);
   return verifySignedToken(cookies[SESSION_COOKIE_NAME]);
 }
@@ -93,6 +99,10 @@ function buildCookieString(userId, isHttps) {
 }
 
 export function sessionMiddleware(req, res, next) {
+  if (isDesktopMode()) {
+    req.userId = DESKTOP_USER_ID;
+    return next();
+  }
   let userId = getUserIdFromCookieHeader(req.headers.cookie);
   if (!userId) {
     userId = crypto.randomUUID();

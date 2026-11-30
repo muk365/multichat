@@ -203,6 +203,7 @@ class MultiTenantStore {
   }
 
   isPublicMode() {
+    if (process.env.DESKTOP_MODE === 'true') return false;
     return (
       process.env.PUBLIC_MODE === 'true' ||
       process.env.NODE_ENV === 'production' ||

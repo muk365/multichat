@@ -96,7 +96,7 @@ function sendPopupResult(res, { ok, platform, message, clientUrl }) {
         if (window.opener) {
           window.opener.postMessage({ type: 'MULTICHAT_OAUTH', ok: ${Boolean(ok)}, platform: ${safePlatformJson}, message: ${safeMsgJson} }, ${safeOriginJson});
           setTimeout(() => window.close(), ${ok ? 900 : 3500});
-        } else if (${Boolean(ok)}) {
+        } else if (${Boolean(ok)} && ${process.env.DESKTOP_MODE !== 'true'}) {
           setTimeout(() => { window.location.href = ${safeRedirectJson}; }, 1200);
         }
       } catch (e) {}

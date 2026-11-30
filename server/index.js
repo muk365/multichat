@@ -3,20 +3,29 @@ import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import { WebSocketServer } from 'ws';
 
 import { store } from './store.js';
-import { sessionMiddleware, getUserIdFromCookieHeader, SESSION_COOKIE_NAME } from './session.js';
+import {
+  sessionMiddleware,
+  getUserIdFromCookieHeader,
+  SESSION_COOKIE_NAME,
+  isDesktopMode,
+  DESKTOP_USER_ID,
+} from './session.js';
 import { sessionManager } from './sessionManager.js';
 import { createAuthRouter } from './auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3001);
-const IS_CLOUD = Boolean(process.env.RENDER || process.env.PUBLIC_MODE === 'true');
+const IS_DESKTOP = isDesktopMode();
+const IS_CLOUD = !IS_DESKTOP && Boolean(process.env.RENDER || process.env.PUBLIC_MODE === 'true');
 const HOST = process.env.HOST || (IS_CLOUD ? '0.0.0.0' : '127.0.0.1');
+const DOWNLOAD_URL =
+  process.env.DOWNLOAD_URL || 'https://github.com/muk365/multichat/releases/latest';
 
 const ALLOWED_PLATFORMS = new Set(['twitch', 'youtube', 'kick', 'tiktok']);
 const ALLOWED_MOD_ACTIONS = new Set(['delete', 'timeout', 'ban']);
@@ -131,6 +140,16 @@ app.get('/healthz', (_req, res) => {
   res.json({ ok: true, mode: 'local', ...sessionManager.getStats() });
 });
 
+// Public metadata endpoint (no session cookie minted; powers Download CTA on Landing Page)
+app.get('/api/meta', (_req, res) => {
+  res.json({
+    desktopMode: IS_DESKTOP,
+    publicMode: store.isPublicMode(),
+    downloadUrl: DOWNLOAD_URL,
+    version: '1.0.0',
+  });
+});
+
 // Serve static assets BEFORE sessionMiddleware so bots/crawlers hitting assets don't mint cookies
 const clientDist = path.resolve(__dirname, '../client/dist');
 if (fs.existsSync(clientDist)) {
@@ -138,7 +157,10 @@ if (fs.existsSync(clientDist)) {
 }
 
 // Attach signed HttpOnly per-user session cookie on interactive routes (/api, /auth)
-app.use(['/api', '/auth'], sessionMiddleware);
+app.use(['/api', '/auth'], (req, res, next) => {
+  if (req.path === '/meta') return next();
+  return sessionMiddleware(req, res, next);
+});
 
 // Origin & CSRF verification for API mutations
 app.use('/api', (req, res, next) => {
@@ -421,6 +443,9 @@ wss.on('connection', (ws, req) => {
     userId = store.findUserIdByOverlayToken(overlayToken);
     isOverlay = true;
   }
+  if (!userId && IS_DESKTOP) {
+    userId = DESKTOP_USER_ID;
+  }
   if (!userId) {
     userId = getUserIdFromCookieHeader(req.headers.cookie);
   }
@@ -476,8 +501,8 @@ function isPortOccupied(host, port) {
   });
 }
 
-async function startServer() {
-  if (!IS_CLOUD) {
+export async function startServer() {
+  if (!IS_CLOUD && !IS_DESKTOP) {
     const [ipv4InUse, ipv6InUse] = await Promise.all([
       isPortOccupied('127.0.0.1', PORT),
       isPortOccupied('::1', PORT),
@@ -491,13 +516,33 @@ async function startServer() {
     }
   }
 
-  server.listen(PORT, HOST, () => {
-    const displayUrl = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
-    console.log(`\n🚀 MultiChat Studio (${store.isPublicMode() ? 'PUBLIC MULTI-TENANT' : 'LOCAL'}) running on ${HOST}:${PORT}`);
-    console.log(`   Landing: ${displayUrl}/`);
-    console.log(`   Studio:  ${displayUrl}/studio`);
-    console.log(`   Health:  ${displayUrl}/healthz\n`);
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(PORT, HOST, () => {
+      const displayUrl = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
+      console.log(
+        `\n🚀 MultiChat Studio (${IS_DESKTOP ? 'DESKTOP' : store.isPublicMode() ? 'PUBLIC MULTI-TENANT' : 'LOCAL'}) running on ${HOST}:${PORT}`
+      );
+      console.log(`   Landing: ${displayUrl}/`);
+      console.log(`   Studio:  ${displayUrl}/studio`);
+      console.log(`   Health:  ${displayUrl}/healthz\n`);
+      resolve({ server, port: PORT, host: HOST, url: displayUrl });
+    });
   });
 }
 
-startServer();
+export function stopServer() {
+  try {
+    wss.close();
+  } catch {}
+  try {
+    server.close();
+  } catch {}
+}
+
+// Auto-start when invoked directly via `node server/index.js`
+const isDirectRun =
+  process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+if (isDirectRun) {
+  startServer();
+}

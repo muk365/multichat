@@ -19,12 +19,17 @@ import {
   Star,
   Volume2,
   Play,
+  Download,
+  Monitor,
+  Infinity as InfinityIcon,
 } from 'lucide-react';
 import type { Platform } from '../types';
 import { PlatformIcon } from './PlatformIcons';
 import { SiteFooter, type LegalTab } from './LegalPages';
 
 interface Props {
+  downloadUrl: string;
+  version: string;
   onLaunchStudio: (withDemo?: boolean) => void;
   onNavigateLegal: (tab: LegalTab) => void;
 }
@@ -195,7 +200,7 @@ const FAQS = [
   },
 ];
 
-export function LandingPage({ onLaunchStudio, onNavigateLegal }: Props) {
+export function LandingPage({ downloadUrl, version, onLaunchStudio, onNavigateLegal }: Props) {
   const [heroTheme, setHeroTheme] = useState<keyof typeof HERO_THEMES>('obsidian');
   const [heroSplit, setHeroSplit] = useState(false);
   const [visibleFeed, setVisibleFeed] = useState<PreviewMsg[]>(DEMO_STREAM.slice(0, 4));
@@ -287,15 +292,17 @@ export function LandingPage({ onLaunchStudio, onNavigateLegal }: Props) {
               className="hidden items-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:bg-white/10 sm:inline-flex cursor-pointer"
             >
               <Play size={12} className="fill-current" />
-              Live Demo
+              Web Demo
             </button>
-            <button
-              onClick={() => onLaunchStudio(false)}
-              className="lp-gradient-btn lp-shimmer-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-lg shadow-violet-600/30 transition hover:scale-[1.03] cursor-pointer"
+            <a
+              href={downloadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="lp-gradient-btn lp-shimmer-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-lg shadow-violet-600/30 transition hover:scale-[1.03]"
             >
-              <span>Launch Studio</span>
-              <ArrowRight size={14} />
-            </button>
+              <Download size={14} />
+              <span>Download Windows</span>
+            </a>
           </div>
         </nav>
       </header>
@@ -308,8 +315,8 @@ export function LandingPage({ onLaunchStudio, onNavigateLegal }: Props) {
             {/* Left Copy */}
             <div className="lg:col-span-6">
               <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-500/10 px-3.5 py-1.5 text-xs font-semibold text-violet-200 shadow-[0_0_24px_rgba(145,70,255,0.22)]">
-                <Sparkles size={13} className="text-violet-300" />
-                <span>Built for Multistreamers • 100% Free &amp; Local</span>
+                <Monitor size={13} className="text-violet-300" />
+                <span>Windows Desktop App v{version} • Free, Local &amp; Unlimited</span>
               </div>
 
               <h1 className="font-display text-4xl leading-[1.06] font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">
@@ -321,42 +328,46 @@ export function LandingPage({ onLaunchStudio, onNavigateLegal }: Props) {
                 Unite <strong className="text-purple-300">Twitch</strong>,{' '}
                 <strong className="text-red-300">YouTube Live</strong>,{' '}
                 <strong className="text-lime-300">Kick</strong>, and{' '}
-                <strong className="text-cyan-300">TikTok LIVE</strong> into one ultra-responsive
-                dashboard. Never miss a Watch Streak, First-Time Chatter, Super Chat, or TikTok
-                Gift again.
+                <strong className="text-cyan-300">TikTok LIVE</strong> in a native Windows app that
+                runs locally on your streaming PC — built for 12+ hour marathons, thousands of
+                messages, your own private API keys, and 0ms OBS overlays.
               </p>
 
               {/* CTA Row */}
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
-                <button
-                  onClick={() => onLaunchStudio(false)}
-                  className="lp-gradient-btn lp-shimmer-btn inline-flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-extrabold text-white shadow-[0_12px_40px_-8px_rgba(145,70,255,0.65)] transition hover:scale-[1.03] cursor-pointer"
+                <a
+                  href={downloadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="lp-gradient-btn lp-shimmer-btn inline-flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-extrabold text-white shadow-[0_12px_40px_-8px_rgba(145,70,255,0.65)] transition hover:scale-[1.03]"
                 >
-                  <span>Open MultiChat Studio</span>
-                  <ArrowRight size={16} />
-                </button>
+                  <Download size={16} />
+                  <span>Download for Windows (.exe)</span>
+                </a>
                 <button
                   onClick={() => onLaunchStudio(true)}
                   className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.05] px-5 py-3.5 text-sm font-bold text-white backdrop-blur-md transition hover:border-violet-400/50 hover:bg-white/10 cursor-pointer"
                 >
                   <Sparkles size={15} className="text-amber-300" />
-                  <span>Try Live Interactive Demo</span>
+                  <span>Try Interactive Browser Demo</span>
                 </button>
               </div>
 
               {/* Trust / Capability Micro-Stats */}
               <div className="mt-9 grid grid-cols-3 gap-4 border-t border-white/10 pt-6">
                 <div>
-                  <div className="font-display text-2xl font-extrabold text-white">4</div>
-                  <div className="text-xs text-zinc-400">Live Platforms Unified</div>
+                  <div className="font-display flex items-center gap-1 text-2xl font-extrabold text-white">
+                    <InfinityIcon size={24} className="text-violet-400" />
+                  </div>
+                  <div className="text-xs text-zinc-400">24h+ Streams &amp; Own Quotas</div>
                 </div>
                 <div>
                   <div className="font-display text-2xl font-extrabold text-emerald-400">0ms</div>
-                  <div className="text-xs text-zinc-400">Cloud Relay Overhead</div>
+                  <div className="text-xs text-zinc-400">Local OBS Overlay</div>
                 </div>
                 <div>
                   <div className="font-display text-2xl font-extrabold text-violet-300">AES-256</div>
-                  <div className="text-xs text-zinc-400">Encrypted Local Vault</div>
+                  <div className="text-xs text-zinc-400">Encrypted %APPDATA% Vault</div>
                 </div>
               </div>
             </div>
@@ -776,23 +787,26 @@ export function LandingPage({ onLaunchStudio, onNavigateLegal }: Props) {
               Ready to Upgrade Your Multistream Chat?
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-sm text-zinc-300 sm:text-base">
-              Launch the studio right now, test Watch Streaks &amp; alerts in Live Demo mode, or
-              connect your real Twitch, YouTube, Kick, and TikTok channels in seconds.
+              Install MultiChat Studio on Windows for unlimited 24/7 streams, your own private API
+              quotas, and instant local OBS overlays — or preview the studio right now in your
+              browser.
             </p>
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-              <button
-                onClick={() => onLaunchStudio(false)}
-                className="lp-gradient-btn lp-shimmer-btn inline-flex items-center gap-2 rounded-2xl px-7 py-3.5 text-sm font-extrabold text-white shadow-xl transition hover:scale-[1.03] cursor-pointer"
+              <a
+                href={downloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="lp-gradient-btn lp-shimmer-btn inline-flex items-center gap-2 rounded-2xl px-7 py-3.5 text-sm font-extrabold text-white shadow-xl transition hover:scale-[1.03]"
               >
-                <span>Launch MultiChat Studio</span>
-                <ArrowRight size={16} />
-              </button>
+                <Download size={16} />
+                <span>Download for Windows (.exe)</span>
+              </a>
               <button
                 onClick={() => onLaunchStudio(true)}
                 className="inline-flex items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-6 py-3.5 text-sm font-bold text-white backdrop-blur-md transition hover:bg-white/15 cursor-pointer"
               >
                 <Sparkles size={15} className="text-amber-300" />
-                <span>Start Interactive Demo</span>
+                <span>Try Browser Demo</span>
               </button>
             </div>
           </div>

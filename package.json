@@ -2,6 +2,8 @@
   "name": "multichat-studio",
   "version": "1.0.0",
   "description": "Unified real-time multi-platform streamer chat studio for Twitch, YouTube, Kick, and TikTok",
+  "author": "Muk365",
+  "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
     "dev": "concurrently -n API,WEB -c magenta,cyan \"node --watch server/index.js\" \"npm --prefix client run dev\"",
@@ -9,7 +11,9 @@
     "client": "npm --prefix client run dev",
     "build": "npm --prefix client install --include=dev && npm --prefix client run build",
     "start": "node server/index.js",
-    "install:all": "npm install && npm --prefix client install --include=dev"
+    "install:all": "npm install && npm --prefix client install --include=dev",
+    "electron:dev": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -19,6 +23,53 @@
     "ws": "^8.18.0"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2"
+    "concurrently": "^9.1.2",
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.muk365.multichatstudio",
+    "productName": "MultiChat Studio",
+    "copyright": "Copyright © 2026 Muk365",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "server/**/*",
+      "client/dist/**/*",
+      "build/icon.png",
+      "package.json",
+      "node_modules/**/*"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MultiChat Studio"
+    },
+    "portable": {
+      "artifactName": "MultiChat-Studio-Portable-${version}.exe"
+    }
   }
 }

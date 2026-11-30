@@ -3,7 +3,7 @@ services:
     name: multichat-studio
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build
+    buildCommand: npm install --omit=dev && npm run build
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
@@ -21,6 +21,9 @@ services:
       # https://multichat-studio.onrender.com
       - key: APP_URL
         sync: false
+      # Direct download link for the Windows Desktop App (GitHub Releases or Google Drive)
+      - key: DOWNLOAD_URL
+        value: https://github.com/muk365/multichat/releases/latest
       - key: TWITCH_CLIENT_ID
         sync: false
       - key: TWITCH_CLIENT_SECRET

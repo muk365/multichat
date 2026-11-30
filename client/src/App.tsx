@@ -95,7 +95,31 @@ export function App() {
   }, []);
 
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [appMeta, setAppMeta] = useState<{
+    downloadUrl: string;
+    version: string;
+    desktopMode: boolean;
+  }>({
+    downloadUrl: 'https://github.com/muk365/multichat/releases/latest',
+    version: '1.0.0',
+    desktopMode: false,
+  });
   const [wsConnected, setWsConnected] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/meta')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) {
+          setAppMeta({
+            downloadUrl: data.downloadUrl || 'https://github.com/muk365/multichat/releases/latest',
+            version: data.version || '1.0.0',
+            desktopMode: Boolean(data.desktopMode),
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
@@ -503,6 +527,8 @@ export function App() {
   if (!isOverlay && view === 'landing') {
     return (
       <LandingPage
+        downloadUrl={appMeta.downloadUrl}
+        version={appMeta.version}
         onLaunchStudio={handleLaunchFromLanding}
         onNavigateLegal={(tab) => navigateTo(tab)}
       />
