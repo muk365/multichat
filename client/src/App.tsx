@@ -154,10 +154,10 @@ export function App() {
   }>({
     downloadUrl: DEFAULT_RELEASES_URL,
     tipUrl: 'https://ko-fi.com/muk365',
-    version: '1.0.1',
+    version: '1.0.2',
     desktopMode: false,
     downloads: {
-      version: '1.0.1',
+      version: '1.0.2',
       releasesPageUrl: DEFAULT_RELEASES_URL,
       installerUrl: DEFAULT_RELEASES_URL,
       portableUrl: DEFAULT_RELEASES_URL,
@@ -208,7 +208,7 @@ export function App() {
       .then((r) => (isJsonResponse(r) ? r.json() : null))
       .then((data) => {
         if (data) {
-          const ver = data.version || '1.0.1';
+          const ver = data.version || '1.0.2';
           const fallbackUrl = data.downloadUrl || DEFAULT_RELEASES_URL;
           setAppMeta((prev) => ({
             ...prev,

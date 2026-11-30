@@ -52,6 +52,14 @@ jobs:
         shell: pwsh
         run: Get-ChildItem release\*.exe | Format-Table Name, Length
 
+      - name: Point release tag to latest commit
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -f "${{ steps.meta.outputs.tag }}" "${{ github.sha }}"
+          git push -f origin "refs/tags/${{ steps.meta.outputs.tag }}"
+
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
