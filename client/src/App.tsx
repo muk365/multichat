@@ -117,7 +117,7 @@ export function App() {
     desktopMode: boolean;
   }>({
     downloadUrl: 'https://github.com/muk365/multichat/releases/latest',
-    tipUrl: '',
+    tipUrl: 'https://ko-fi.com/muk365',
     version: '1.0.1',
     desktopMode: false,
   });

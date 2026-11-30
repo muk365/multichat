@@ -2,12 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Heart, Sparkles, X, ExternalLink, Wand2, Coffee } from 'lucide-react';
 import { DISCORD_URL, DiscordIcon, OWNER_NAME } from './LegalPages';
 
+export const DEFAULT_TIP_URL = 'https://ko-fi.com/muk365';
+
 interface Props {
   variant: 'floating' | 'toolbar';
   tipUrl?: string;
 }
 
-export function SupportWidget({ variant, tipUrl = '' }: Props) {
+export function SupportWidget({ variant, tipUrl }: Props) {
+  const effectiveTipUrl = tipUrl || DEFAULT_TIP_URL;
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -89,35 +92,27 @@ export function SupportWidget({ variant, tipUrl = '' }: Props) {
         ))}
       </div>
 
-      {/* Action Buttons */}
+      {/* Two Distinct Action Buttons: Ko-fi Tip + Discord Contact */}
       <div className="mt-3.5 space-y-2">
-        {tipUrl && (
-          <a
-            href={tipUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-pink-600 via-fuchsia-600 to-amber-500 px-3 py-2 text-xs font-bold text-white shadow-lg shadow-pink-600/25 transition hover:brightness-110"
-          >
-            <Coffee size={13} />
-            <span>Leave a Tip to {OWNER_NAME}</span>
-            <ExternalLink size={11} className="opacity-80" />
-          </a>
-        )}
+        <a
+          href={effectiveTipUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-pink-600 via-fuchsia-600 to-amber-500 px-3 py-2 text-xs font-bold text-white shadow-lg shadow-pink-600/25 transition hover:brightness-110"
+        >
+          <Coffee size={13} />
+          <span>Leave a Tip on Ko-fi</span>
+          <ExternalLink size={11} className="opacity-80" />
+        </a>
 
         <a
           href={DISCORD_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className={`flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-white transition ${
-            tipUrl
-              ? 'border border-[#5865F2]/45 bg-[#5865F2]/20 text-[#d8ddff] hover:bg-[#5865F2]/30'
-              : 'bg-[#5865F2] shadow-lg shadow-[#5865F2]/25 hover:brightness-110'
-          }`}
+          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#5865F2]/50 bg-[#5865F2]/20 px-3 py-2 text-xs font-bold text-[#d8ddff] transition hover:bg-[#5865F2]/35 hover:text-white"
         >
           <DiscordIcon size={13} />
-          <span>
-            {tipUrl ? `Contact ${OWNER_NAME} on Discord` : `Tip or Request Customizations on Discord`}
-          </span>
+          <span>Contact {OWNER_NAME} on Discord</span>
           <ExternalLink size={11} className="opacity-80" />
         </a>
       </div>

@@ -32,7 +32,7 @@ const IS_CLOUD = !IS_DESKTOP && Boolean(process.env.RENDER || process.env.PUBLIC
 const HOST = process.env.HOST || (IS_CLOUD ? '0.0.0.0' : '127.0.0.1');
 const DOWNLOAD_URL =
   process.env.DOWNLOAD_URL || 'https://github.com/muk365/multichat/releases/latest';
-const TIP_URL = (process.env.TIP_URL || '').trim();
+const TIP_URL = (process.env.TIP_URL || 'https://ko-fi.com/muk365').trim();
 
 const ALLOWED_PLATFORMS = new Set(['twitch', 'youtube', 'kick', 'tiktok']);
 const ALLOWED_MOD_ACTIONS = new Set(['delete', 'timeout', 'ban']);
